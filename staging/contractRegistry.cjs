@@ -1,0 +1,117 @@
+const { parseProcedureCodes } = require('./priceLookup.cjs');
+
+const states = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
+const statuses = new Set(['ACTIVE', 'INACTIVE']);
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+class InvalidContract extends Error {}
+
+function field(input, name, label, maxLength, required = false) {
+  const inputValue = input[name] ?? '';
+  const value = typeof inputValue === 'string' ? inputValue.trim() : null;
+  if (value === null || value.length > maxLength || (required && !value)) {
+    throw new InvalidContract(`Enter a valid ${label} (up to ${maxLength} characters).`);
+  }
+  return value;
+}
+
+function criteria(input) {
+  const state = field(input, 'state', 'state', 2).toUpperCase();
+  const procedureCode = field(input, 'procedureCode', 'procedure code', 5).toUpperCase();
+  const description = field(input, 'description', 'description', 240);
+  const status = field(input, 'status', 'status', 8).toUpperCase();
+  if (state && !states.has(state)) throw new InvalidContract('Select a valid state.');
+  if (procedureCode && !parseProcedureCodes(procedureCode)) {
+    throw new InvalidContract('Enter one valid CPT or HCPCS code.');
+  }
+  if (status && !statuses.has(status)) throw new InvalidContract('Select Active or Inactive.');
+  return { state, procedureCode, description, status };
+}
+
+function serviceDate(input, name, label) {
+  const value = field(input, name, label, 10);
+  if (!value) return '';
+  const date = new Date(value + 'T00:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== value || value.startsWith('0000')) {
+    throw new InvalidContract(`Enter a valid ${label}.`);
+  }
+  return value;
+}
+
+function contractInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new InvalidContract('Enter contract details.');
+  }
+  const contractId = field(input, 'contractId', 'creation ID', 36, true).toLowerCase();
+  if (!uuid.test(contractId)) throw new InvalidContract('Invalid creation ID.');
+  const name = field(input, 'name', 'contract name', 120, true);
+  const appliesTo = field(input, 'appliesTo', 'contract type', 8, true);
+  if (appliesTo !== 'MEMBER' && appliesTo !== 'PROVIDER') {
+    throw new InvalidContract('Select Member or Provider.');
+  }
+  let subjectId = field(input, 'subjectId', appliesTo === 'MEMBER' ? 'member ID' : 'provider TIN', 64, true);
+  if (appliesTo === 'PROVIDER') {
+    if (!/^\d{2}-?\d{7}$/.test(subjectId)) throw new InvalidContract('Enter a nine-digit provider TIN.');
+    subjectId = subjectId.replace('-', '');
+  }
+  const filters = criteria(input);
+  if (!filters.status) throw new InvalidContract('Select Active or Inactive.');
+  const effectiveFrom = serviceDate(input, 'effectiveFrom', 'start date');
+  const effectiveThrough = serviceDate(input, 'effectiveThrough', 'end date');
+  if (effectiveThrough && (!effectiveFrom || effectiveThrough < effectiveFrom)) {
+    throw new InvalidContract('Enter a start date on or before the end date.');
+  }
+  const rateType = field(input, 'rateType', 'rate type', 10, true);
+  if (rateType !== 'FIXED' && rateType !== 'PERCENT') {
+    throw new InvalidContract('Select a fixed dollar amount or percentage rate.');
+  }
+  const rate = field(input, 'rate', 'rate', 12, true);
+  const [whole, fraction = ''] = rate.split('.');
+  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(rate)) {
+    throw new InvalidContract('Enter a positive rate with up to two decimal places.');
+  }
+  const rateHundredths = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!rateHundredths) throw new InvalidContract('The contract rate must be greater than zero.');
+  return { contractId, name, appliesTo, subjectId, ...filters, effectiveFrom, effectiveThrough, rateType, rateHundredths };
+}
+
+function publicRecord({ clientId, subjectId, ...record }) {
+  return record;
+}
+
+function createContractRegistry({ query, put, now = () => new Date() }) {
+  return {
+    async search(clientId, input) {
+      const { state, procedureCode, status, description } = criteria(input);
+      const term = description.toLowerCase();
+      const records = [];
+      let cursor;
+      do {
+        const page = await query(clientId, cursor);
+        for (const record of page.records) {
+          if ((!state || state === record.state) &&
+              (!procedureCode || procedureCode === record.procedureCode) &&
+              (!status || status === record.status) &&
+              (!term || record.description.toLowerCase().includes(term))) {
+            records.push(publicRecord(record));
+          }
+        }
+        cursor = page.cursor;
+      } while (cursor);
+      return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.contractId.localeCompare(b.contractId));
+    },
+    async create(clientId, input) {
+      const details = contractInput(input);
+      const record = { clientId, ...details, createdAt: now().toISOString() };
+      const existing = await put(record);
+      if (!existing) return { statusCode: 201, body: { record: publicRecord(record) } };
+      if (Object.entries(details).some(([key, value]) => existing[key] !== value)) {
+        return { statusCode: 409, body: { error: 'A different contract already uses this creation ID. Reopen the form to create a new contract.' } };
+      }
+      return { statusCode: 200, body: { record: publicRecord(existing) } };
+    },
+  };
+}
+
+module.exports = { createContractRegistry, InvalidContract };

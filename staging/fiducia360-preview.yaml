@@ -55,6 +55,24 @@ Resources:
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}'
       RetentionInDays: 14
+  ContractRegistry:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: clientId
+          AttributeType: S
+        - AttributeName: contractId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: clientId
+          KeyType: HASH
+        - AttributeName: contractId
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
   MiddlewareRole:
     Type: AWS::IAM::Role
     Metadata:
@@ -85,6 +103,9 @@ Resources:
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource: [!Ref ListingArn, !GetAtt Analytics.Arn]
+              - Effect: Allow
+                Action: [dynamodb:Query, dynamodb:PutItem]
+                Resource: !GetAtt ContractRegistry.Arn
   AnalyticsLogs:
     Type: AWS::Logs::LogGroup
     Metadata:
@@ -177,6 +198,7 @@ Resources:
           IDENTITY_B_SECRET: !Ref IdentityB
           SUBMISSION_LIST_ARN: !Ref ListingArn
           CLAIMS_ANALYTICS_ARN: !GetAtt Analytics.Arn
+          CONTRACT_TABLE: !Ref ContractRegistry
           PRICING_SEARCH_URL: !Ref PricingSearchUrl
           PRICING_SEARCH_SECRET: !Ref PricingSearchSecretArn
           FIXTURE_CLIENT_A: !Ref FixtureClientA
@@ -228,3 +250,5 @@ Outputs:
     Value: !Ref IdentityA
   TestIdentityBSecret:
     Value: !Ref IdentityB
+  ContractRegistryName:
+    Value: !Ref ContractRegistry

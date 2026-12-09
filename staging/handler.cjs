@@ -6,9 +6,12 @@ const { createPriceLookup, parseProcedureCodes } = require('./priceLookup.cjs');
 const { createOpenSearchRequest } = require('./openSearch.cjs');
 const { createPriceMap, isStateId } = require('./priceMap.cjs');
 const { analyticsFilters } = require('./claimAnalytics.cjs');
+const { dynamoContracts } = require('./dynamoContracts.cjs');
+const { InvalidContract } = require('./contractRegistry.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
+const contracts = process.env.CONTRACT_TABLE ? dynamoContracts(process.env.CONTRACT_TABLE) : null;
 const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
   ? createOpenSearchRequest({
       endpoint: process.env.PRICING_SEARCH_URL,
@@ -121,6 +124,21 @@ exports.handler = async event => {
 
     if (path === '/api/verifyToken' && method === 'POST') return send(200, { user: user(subject) });
     if (path === '/api/account/all' && method === 'GET') return send(200, []);
+    if (path === '/api/contracts' && (method === 'GET' || method === 'POST')) {
+      if (!contracts || !subject.clientId) return send(503, { error: 'Contract Portal is unavailable.' });
+      if (method === 'GET') {
+        return send(200, { records: await contracts.search(subject.clientId, event.queryStringParameters ?? {}) });
+      }
+      if (typeof event.body !== 'string' || event.body.length > 4096) {
+        return send(400, { error: 'Invalid contract details.' });
+      }
+      let input;
+      try {
+        input = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body);
+      } catch { return send(400, { error: 'Invalid contract details.' }); }
+      const { statusCode, body } = await contracts.create(subject.clientId, input);
+      return send(statusCode, body);
+    }
     if (path === '/api/claims-engine/analytics' && method === 'GET') {
       const filters = analyticsFilters(event.queryStringParameters ?? {});
       if (!filters) return send(400, { error: 'Select a valid date range of up to 90 days.' });
@@ -166,6 +184,7 @@ exports.handler = async event => {
     }
     return send(404, { error: 'Endpoint unavailable in the staging preview.' });
   } catch (error) {
+    if (error instanceof InvalidContract) return send(400, { error: error.message });
     console.error('Fiducia360 staging request failed', { name: error.name });
     return send(502, { error: 'The staging service could not complete this request.' });
   }

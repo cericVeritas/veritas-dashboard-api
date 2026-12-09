@@ -38,3 +38,9 @@ dates. Code-type filters count matching claims once and total matching service
 lines. Flat-rate savings remain available in the all-codes view at claim level.
 State and group come from billing-provider and primary subscriber loops in the
 archive. Member rankings use an organization-scoped pseudonym.
+
+Contract Portal uses the staging stack's DynamoDB contract registry. Search
+and creation use the client tied to the signed session. Procedure, state, and
+status filters match exact values. Description search matches case-insensitive
+substrings. The registry stores synthetic contracts independently of the
+claims engine's runtime pricing configuration.

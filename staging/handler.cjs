@@ -11,7 +11,8 @@ const { InvalidContract } = require('./contractRegistry.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
-const contracts = process.env.CONTRACT_TABLE ? dynamoContracts(process.env.CONTRACT_TABLE) : null;
+const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE
+  ? dynamoContracts(process.env.CONTRACT_TABLE, process.env.CONTRACT_HISTORY_TABLE) : null;
 const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
   ? createOpenSearchRequest({
       endpoint: process.env.PRICING_SEARCH_URL,
@@ -124,19 +125,22 @@ exports.handler = async event => {
 
     if (path === '/api/verifyToken' && method === 'POST') return send(200, { user: user(subject) });
     if (path === '/api/account/all' && method === 'GET') return send(200, []);
-    const contractPath = /^\/api\/contracts\/([^/]+)(\/deactivate)?$/.exec(path);
+    const contractPath = /^\/api\/contracts\/([^/]+)(?:\/(deactivate|history))?$/.exec(path);
     const listsContracts = path === '/api/contracts' && method === 'GET';
     const createsContract = path === '/api/contracts' && method === 'POST';
     const readsContract = contractPath && !contractPath[2] && method === 'GET';
     const editsContract = contractPath && !contractPath[2] && method === 'PUT';
-    const deactivatesContract = contractPath && contractPath[2] && method === 'POST';
-    if (listsContracts || createsContract || readsContract || editsContract || deactivatesContract) {
+    const deactivatesContract = contractPath?.[2] === 'deactivate' && method === 'POST';
+    const readsContractHistory = contractPath?.[2] === 'history' && method === 'GET';
+    if (listsContracts || createsContract || readsContract || editsContract || deactivatesContract || readsContractHistory) {
       if (!contracts || !subject.clientId) return send(503, { error: 'Contract Portal is unavailable.' });
       if (listsContracts) {
         return send(200, { records: await contracts.search(subject.clientId, event.queryStringParameters ?? {}) });
       }
-      if (readsContract) {
-        const { statusCode, body } = await contracts.detail(subject.clientId, contractPath[1]);
+      if (readsContract || readsContractHistory) {
+        const { statusCode, body } = readsContractHistory
+          ? await contracts.history(subject.clientId, contractPath[1])
+          : await contracts.detail(subject.clientId, contractPath[1]);
         return send(statusCode, body);
       }
       if (typeof event.body !== 'string' || event.body.length > 4096) {
@@ -146,10 +150,11 @@ exports.handler = async event => {
       try {
         input = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body);
       } catch { return send(400, { error: 'Invalid contract details.' }); }
+      const actor = { id: subject.id, name: user(subject).username };
       let result;
-      if (createsContract) result = await contracts.create(subject.clientId, input);
-      else if (editsContract) result = await contracts.edit(subject.clientId, contractPath[1], input);
-      else result = await contracts.deactivate(subject.clientId, contractPath[1], input);
+      if (createsContract) result = await contracts.create(subject.clientId, input, actor);
+      else if (editsContract) result = await contracts.edit(subject.clientId, contractPath[1], input, actor);
+      else result = await contracts.deactivate(subject.clientId, contractPath[1], input, actor);
       const { statusCode, body } = result;
       return send(statusCode, body);
     }

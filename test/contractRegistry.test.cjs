@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createContractRegistry, InvalidContract } = require('../staging/contractRegistry.cjs');
+const actor = { id: 'operator-a', name: 'Operator A' };
 
 const member = {
   contractId: 'cafc95a8-36b5-441b-ae0f-c3d1d0e0ce72', name: 'Member office visit', appliesTo: 'MEMBER',
@@ -16,25 +17,31 @@ const provider = {
 
 function registry() {
   const records = new Map();
+  const history = new Map();
   const queries = [];
-  const service = createContractRegistry({
+  let rejectUpdate = false;
+  const backend = createContractRegistry({
     now: () => new Date('2026-12-09T00:00:00Z'),
-    async put(record) {
+    async put(record, event) {
       const key = record.clientId + ':' + record.contractId;
       if (records.has(key)) return records.get(key);
       records.set(key, record);
+      history.set(key, [event]);
       return null;
     },
     async get(clientId, id) {
       return records.get(clientId + ':' + id);
     },
-    async update(clientId, id, revision, changes) {
+    async update(clientId, id, revision, changes, event) {
       const key = clientId + ':' + id;
       const current = records.get(key);
-      if (!current || (current.revision ?? 0) !== revision) return { existing: Boolean(current) };
-      const record = { ...current, ...changes };
-      records.set(key, record);
-      return { record };
+      if (rejectUpdate || !current || (current.revision ?? 0) !== revision) return false;
+      records.set(key, { ...current, ...changes });
+      history.set(key, [event, ...(history.get(key) ?? [])]);
+      return true;
+    },
+    async readHistory(clientId, id) {
+      return history.get(clientId + ':' + id) ?? [];
     },
     async query(clientId, cursor = 0) {
       queries.push({ clientId, cursor });
@@ -42,7 +49,13 @@ function registry() {
       return { records: own.slice(cursor, cursor + 1), cursor: cursor + 1 < own.length ? cursor + 1 : undefined };
     },
   });
-  return { records, queries, service };
+  const service = {
+    ...backend,
+    create: (clientId, data, operator = actor) => backend.create(clientId, data, operator),
+    edit: (clientId, id, data, operator = actor) => backend.edit(clientId, id, data, operator),
+    deactivate: (clientId, id, data, operator = actor) => backend.deactivate(clientId, id, data, operator),
+  };
+  return { records, queries, history, service, rejectUpdate: () => { rejectUpdate = true; } };
 }
 
 test('filters across every data page and scopes results to the authenticated client', async () => {
@@ -134,4 +147,47 @@ test('rejects an invalid revision or edited rate before updating', async () => {
   await assert.rejects(service.edit('a', member.contractId, { ...member, rate: '0', revision: 0 }), InvalidContract);
   await assert.rejects(service.deactivate('a', member.contractId, { revision: '0' }), InvalidContract);
   assert.equal((await service.detail('a', member.contractId)).body.record.revision, 0);
+});
+
+test('records creation, before-and-after edits, and one deactivation for the authenticated operators', async () => {
+  const { service } = registry();
+  const editor = { id: 'operator-b', name: 'Operator B' };
+  await service.create('a', { ...member, actor: { id: 'forged', name: 'Forged' } });
+  await service.create('a', member);
+  await service.edit('a', member.contractId, { ...member, revision: 0 });
+  await service.edit('a', member.contractId, {
+    ...member, revision: 0, description: 'Revised terms', rate: '130', subjectId: 'REVISED-SYNTHETIC-ID',
+  }, editor);
+  await service.deactivate('a', member.contractId, { revision: 1 }, editor);
+  await service.deactivate('a', member.contractId, { revision: 1 }, editor);
+  const { body: { createdAt, events } } = await service.history('a', member.contractId);
+  assert.equal(createdAt, '2026-12-09T00:00:00.000Z');
+  assert.deepEqual(events.map(e => [e.action, e.actor, e.revision, e.at]), [
+    ['DEACTIVATED', editor, 2, createdAt], ['EDITED', editor, 1, createdAt], ['CREATED', actor, 0, createdAt],
+  ]);
+  assert.deepEqual(events[0].changes, [{ field: 'status', before: 'ACTIVE', after: 'INACTIVE' }]);
+  assert.deepEqual(events[1].changes, [
+    { field: 'subjectId', redacted: true },
+    { field: 'description', before: member.description, after: 'Revised terms' },
+    { field: 'rate', before: { type: 'FIXED', hundredths: 12505 }, after: { type: 'FIXED', hundredths: 13000 } },
+  ]);
+  assert.ok(events[2].changes.some(entry => entry.field === 'name' && entry.before === null && entry.after === member.name));
+  assert.equal(JSON.stringify(events).includes(member.subjectId), false);
+  assert.equal(JSON.stringify(events).includes('REVISED-SYNTHETIC-ID'), false);
+  assert.equal((await service.history('b', member.contractId)).statusCode, 404);
+});
+
+test('keeps legacy creation metadata and leaves history unchanged on a conflicting update', async () => {
+  const { service, records, history, rejectUpdate } = registry();
+  await service.create('a', member);
+  const key = 'a:' + member.contractId;
+  history.delete(key);
+  delete records.get(key).revision;
+  const historical = await service.history('a', member.contractId);
+  assert.deepEqual(historical.body, { createdAt: '2026-12-09T00:00:00.000Z', events: [] });
+  await service.edit('a', member.contractId, { ...member, rate: '130', revision: 0 });
+  rejectUpdate();
+  assert.equal((await service.deactivate('a', member.contractId, { revision: 1 })).statusCode, 409);
+  assert.equal((await service.detail('a', member.contractId)).body.record.status, 'ACTIVE');
+  assert.deepEqual((await service.history('a', member.contractId)).body.events.map(e => e.action), ['EDITED']);
 });

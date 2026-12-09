@@ -1,4 +1,4 @@
-const { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, UpdateItemCommand } = require('@aws-sdk/client-dynamodb');
+const { DynamoDBClient, GetItemCommand, QueryCommand, TransactWriteItemsCommand } = require('@aws-sdk/client-dynamodb');
 const { createContractRegistry } = require('./contractRegistry.cjs');
 
 function fromItem(item) {
@@ -9,9 +9,43 @@ function fromItem(item) {
 
 const attribute = value => typeof value === 'number' ? { N: String(value) } : { S: value };
 
-function dynamoContracts(tableName) {
+function dynamoContracts(tableName, historyTable) {
   const dynamo = new DynamoDBClient();
   const keyFor = (clientId, contractId) => ({ clientId: { S: clientId }, contractId: { S: contractId } });
+  const historyKey = (clientId, contractId) => ({ S: clientId + '#' + contractId });
+
+  async function get(clientId, contractId) {
+    const response = await dynamo.send(new GetItemCommand({
+      TableName: tableName, Key: keyFor(clientId, contractId), ConsistentRead: true,
+    }), { abortSignal: AbortSignal.timeout(5000) });
+    return response.Item && fromItem(response.Item);
+  }
+
+  async function commit(registryWrite, clientId, contractId, event) {
+    const historyWrite = {
+      Put: {
+        TableName: historyTable,
+        Item: {
+          contractKey: historyKey(clientId, contractId),
+          revision: attribute(event.revision),
+          event: { S: JSON.stringify(event) },
+        },
+        ConditionExpression: 'attribute_not_exists(contractKey)',
+      },
+    };
+    try {
+      await dynamo.send(new TransactWriteItemsCommand({
+        TransactItems: [registryWrite, historyWrite],
+      }), { abortSignal: AbortSignal.timeout(5000) });
+      return true;
+    } catch (error) {
+      if (error.name === 'TransactionCanceledException' && error.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed') {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   return createContractRegistry({
     async query(clientId, cursor) {
       const page = await dynamo.send(new QueryCommand({
@@ -23,28 +57,39 @@ function dynamoContracts(tableName) {
       }), { abortSignal: AbortSignal.timeout(5000) });
       return { records: (page.Items ?? []).map(fromItem), cursor: page.LastEvaluatedKey };
     },
-    async get(clientId, contractId) {
-      const response = await dynamo.send(new GetItemCommand({
-        TableName: tableName, Key: keyFor(clientId, contractId), ConsistentRead: true,
-      }), { abortSignal: AbortSignal.timeout(5000) });
-      return response.Item && fromItem(response.Item);
+    get,
+    async readHistory(clientId, contractId) {
+      const events = [];
+      let cursor;
+      do {
+        const page = await dynamo.send(new QueryCommand({
+          TableName: historyTable,
+          KeyConditionExpression: 'contractKey = :contract',
+          ExpressionAttributeValues: { ':contract': historyKey(clientId, contractId) },
+          ScanIndexForward: false,
+          ExclusiveStartKey: cursor,
+          ConsistentRead: true,
+        }), { abortSignal: AbortSignal.timeout(5000) });
+        events.push(...(page.Items ?? []).map(item => JSON.parse(item.event.S)));
+        cursor = page.LastEvaluatedKey;
+      } while (cursor);
+      return events;
     },
-    async put(record) {
+    async put(record, event) {
       const item = Object.fromEntries(Object.entries(record).map(([name, value]) => [name, attribute(value)]));
-      try {
-        await dynamo.send(new PutItemCommand({
+      const saved = await commit({
+        Put: {
           TableName: tableName,
           Item: item,
           ConditionExpression: 'attribute_not_exists(contractId)',
-          ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
-        }), { abortSignal: AbortSignal.timeout(5000) });
-      } catch (error) {
-        if (error.name !== 'ConditionalCheckFailedException' || !error.Item) throw error;
-        return fromItem(error.Item);
-      }
-      return null;
+        },
+      }, record.clientId, record.contractId, event);
+      if (saved) return null;
+      const existing = await get(record.clientId, record.contractId);
+      if (!existing) throw new Error('Contract missing after a conflicting create');
+      return existing;
     },
-    async update(clientId, contractId, revision, changes) {
+    async update(clientId, contractId, revision, changes, event) {
       const names = { '#revision': 'revision' };
       const values = { ':expected': attribute(revision) };
       const assignments = Object.entries(changes).map(([name, value]) => {
@@ -55,22 +100,16 @@ function dynamoContracts(tableName) {
       const revisionCheck = revision === 0
         ? '(attribute_not_exists(#revision) OR #revision = :expected)'
         : '#revision = :expected';
-      try {
-        const response = await dynamo.send(new UpdateItemCommand({
+      return commit({
+        Update: {
           TableName: tableName,
           Key: keyFor(clientId, contractId),
           ConditionExpression: 'attribute_exists(contractId) AND ' + revisionCheck,
           UpdateExpression: 'SET ' + assignments.join(', '),
           ExpressionAttributeNames: names,
           ExpressionAttributeValues: values,
-          ReturnValues: 'ALL_NEW',
-          ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
-        }), { abortSignal: AbortSignal.timeout(5000) });
-        return { record: fromItem(response.Attributes) };
-      } catch (error) {
-        if (error.name !== 'ConditionalCheckFailedException') throw error;
-        return { existing: Boolean(error.Item) };
-      }
+        },
+      }, clientId, contractId, event);
     },
   });
 }

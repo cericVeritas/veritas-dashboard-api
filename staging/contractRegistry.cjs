@@ -1,4 +1,5 @@
 const { parseProcedureCodes } = require('./priceLookup.cjs');
+const { eventFor } = require('./contractHistory.cjs');
 
 const states = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
 const statuses = new Set(['ACTIVE', 'INACTIVE']);
@@ -100,13 +101,18 @@ function changed() {
   return { statusCode: 409, body: { error: 'This contract has changed. Reopen it and try again.' } };
 }
 
-function createContractRegistry({ query, put, get, update, now = () => new Date() }) {
-  async function save(clientId, id, revision, details) {
-    const { record, existing } = await update(clientId, id, revision, {
-      ...details, revision: revision + 1, updatedAt: now().toISOString(),
-    });
-    if (record) return { statusCode: 200, body: { record: publicRecord(record) } };
-    return existing ? changed() : missing();
+function createContractRegistry({ query, put, get, update, readHistory, now = () => new Date() }) {
+  async function save(current, details, actor) {
+    const revision = current.revision ?? 0;
+    const updatedAt = now().toISOString();
+    const record = { ...current, ...details, revision: revision + 1, updatedAt };
+    const action = current.status === 'ACTIVE' && record.status === 'INACTIVE' ? 'DEACTIVATED' : 'EDITED';
+    const event = eventFor(action, actor, updatedAt, record.revision, current, record);
+    if (!event.changes.length) return { statusCode: 200, body: { record: publicRecord(current) } };
+    const saved = await update(current.clientId, current.contractId, revision, {
+      ...details, revision: record.revision, updatedAt,
+    }, event);
+    return saved ? { statusCode: 200, body: { record: publicRecord(record) } } : changed();
   }
 
   return {
@@ -129,10 +135,11 @@ function createContractRegistry({ query, put, get, update, now = () => new Date(
       } while (cursor);
       return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.contractId.localeCompare(b.contractId));
     },
-    async create(clientId, input) {
+    async create(clientId, input, actor) {
       const details = contractInput(input);
       const record = { clientId, ...details, revision: 0, createdAt: now().toISOString() };
-      const existing = await put(record);
+      const event = eventFor('CREATED', actor, record.createdAt, record.revision, null, record);
+      const existing = await put(record, event);
       if (!existing) return { statusCode: 201, body: { record: publicRecord(record) } };
       if (Object.entries(details).some(([key, value]) => existing[key] !== value)) {
         return { statusCode: 409, body: { error: 'A different contract already uses this creation ID. Reopen the form to create a new contract.' } };
@@ -144,12 +151,22 @@ function createContractRegistry({ query, put, get, update, now = () => new Date(
       if (!record) return missing();
       return { statusCode: 200, body: { record: { ...publicRecord(record), subjectId: record.subjectId } } };
     },
-    async edit(clientId, id, input) {
+    async history(clientId, id) {
+      const key = contractKey(id);
+      const record = await get(clientId, key);
+      if (!record) return missing();
+      const entries = await readHistory(clientId, key);
+      return { statusCode: 200, body: { createdAt: record.createdAt, events: entries } };
+    },
+    async edit(clientId, id, input, actor) {
       const revision = expectedRevision(input);
       const { contractId, ...details } = contractInput({ ...input, contractId: id });
-      return save(clientId, contractId, revision, details);
+      const current = await get(clientId, contractId);
+      if (!current) return missing();
+      if ((current.revision ?? 0) !== revision) return changed();
+      return save(current, details, actor);
     },
-    async deactivate(clientId, id, input) {
+    async deactivate(clientId, id, input, actor) {
       const key = contractKey(id);
       const revision = expectedRevision(input);
       const current = await get(clientId, key);
@@ -158,7 +175,7 @@ function createContractRegistry({ query, put, get, update, now = () => new Date(
         return { statusCode: 200, body: { record: publicRecord(current) } };
       }
       if ((current.revision ?? 0) !== revision) return changed();
-      return save(clientId, key, revision, { status: 'INACTIVE' });
+      return save(current, { status: 'INACTIVE' }, actor);
     },
   };
 }

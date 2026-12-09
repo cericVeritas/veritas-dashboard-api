@@ -45,3 +45,8 @@ status filters match exact values. Description search matches case-insensitive
 substrings. An authenticated user can edit or deactivate contracts in their
 organization. Updates check the record revision to avoid overwriting a more
 recent change. Staging repricing takes an active-contract snapshot at intake.
+Contract history records the signed-in operator, UTC timestamp, and changed
+fields in the same DynamoDB transaction as each saved change. The history
+endpoint is scoped to the same organization as the contract. Identifier changes
+are recorded without storing member IDs or provider TINs in history. Contracts
+created before tracking began may have only later history entries.

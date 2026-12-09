@@ -3,11 +3,13 @@ const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
 const { createSubmissionsHandler } = require('../services/claimsSubmissions.cjs');
 const { createPriceLookup, parseProcedureCodes } = require('./priceLookup.cjs');
+const { createOpenSearchRequest } = require('./openSearch.cjs');
+const { createPriceMap, isStateId } = require('./priceMap.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
-const pricingSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
-  ? createPriceLookup({
+const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
+  ? createOpenSearchRequest({
       endpoint: process.env.PRICING_SEARCH_URL,
       getCredentials: async () => {
         const response = await manager.send(
@@ -20,6 +22,8 @@ const pricingSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEAR
       },
     })
   : null;
+const pricingSearch = openSearch && createPriceLookup(openSearch);
+const priceMap = openSearch && createPriceMap(openSearch);
 const subjects = [
   { key: 'a', email: 'operator-a@example.invalid', secretId: process.env.IDENTITY_A_SECRET,
     id: 'a'.repeat(24), organizationId: '1'.repeat(24), clientId: process.env.FIXTURE_CLIENT_A },
@@ -121,6 +125,15 @@ exports.handler = async event => {
       if (!codes) return send(400, { error: 'Enter up to 20 valid five-character CPT or HCPCS codes.' });
       if (!pricingSearch) return send(503, { error: 'Pricing lookup is unavailable.' });
       return send(200, await pricingSearch(codes));
+    }
+    if (path === '/api/pricing/map' && method === 'GET') {
+      const { code, state } = event.queryStringParameters ?? {};
+      const codes = parseProcedureCodes(code);
+      if (!codes || codes.length !== 1 || (state !== undefined && !isStateId(state))) {
+        return send(400, { error: 'Enter one valid CPT or HCPCS code and an optional state.' });
+      }
+      if (!priceMap) return send(503, { error: 'Geographic pricing is unavailable.' });
+      return send(200, await priceMap(codes[0], state));
     }
     const match = /^\/api\/claims-engine\/organizations\/([a-f0-9]{24})\/submissions$/i.exec(path);
     if (method === 'GET' && match) {

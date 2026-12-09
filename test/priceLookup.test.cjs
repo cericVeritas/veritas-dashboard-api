@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createPriceLookup, parseProcedureCodes } = require('../staging/priceLookup.cjs');
+const { createOpenSearchRequest } = require('../staging/openSearch.cjs');
 
 const pricing = quote => ({ median: { values: { '50.0': quote } } });
 const descriptor = (field, text) => ({ hits: { hits: [{ _source: { [field]: text } }] } });
@@ -8,14 +9,14 @@ const feed = buckets => ({ aggregations: { codes: { buckets } } });
 const endpoint = 'https://search-staging.us-east-1.es.amazonaws.com';
 
 function lookupWith(responses, inspectRequest = () => {}) {
-    return createPriceLookup({
+    return createPriceLookup(createOpenSearchRequest({
         endpoint,
         getCredentials: async () => ({ username: 'example', password: 'test-only' }),
         fetcher: async (url, options) => {
             inspectRequest(url, options);
             return Response.json({ responses });
         },
-    });
+    }));
 }
 
 test('validates and deduplicates CPT category and HCPCS identifiers', () => {

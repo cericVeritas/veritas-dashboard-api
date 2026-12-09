@@ -1,3 +1,4 @@
+const { amountCents } = require('./openSearch.cjs');
 const CODE_PATTERN = /^(?:[0-9]{4}[0-9A-Z]|[A-Z][0-9]{4})$/;
 const MAX_CODES = 20;
 
@@ -85,11 +86,8 @@ function batchQuery(codes) {
 
 function readQuote(source, bucket, setting) {
     const amount = bucket?.[setting]?.median?.values?.['50.0'];
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return null;
-
-    const amountCents = Math.round((amount + Math.abs(amount) * Number.EPSILON) * 100);
-    if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return null;
-    return { amountCents, source: source.label };
+    const cents = amountCents(amount);
+    return cents > 0 ? { amountCents: cents, source: source.label } : null;
 }
 
 function parseResults(codes, responses) {
@@ -133,23 +131,9 @@ function parseResults(codes, responses) {
     return { results, incomplete: feeds.some(feed => !feed) };
 }
 
-function createPriceLookup({ endpoint, getCredentials, fetcher = fetch }) {
-    const url = new URL('/_msearch?max_concurrent_searches=4', endpoint);
-    if (url.protocol !== 'https:' || url.username || url.password) {
-        throw new Error('Invalid staging pricing endpoint');
-    }
+function createPriceLookup(search) {
     return async codes => {
-        const { username, password } = await getCredentials();
-        const authorization = 'Basic ' + Buffer.from(username + ':' + password).toString('base64');
-        const response = await fetcher(url, {
-            method: 'POST',
-            redirect: 'error',
-            headers: { authorization, 'content-type': 'application/x-ndjson' },
-            body: batchQuery(codes),
-            signal: AbortSignal.timeout(7000),
-        });
-        if (!response.ok) throw new Error('Pricing search unavailable');
-        const { responses } = await response.json();
+        const { responses } = await search('/_msearch?max_concurrent_searches=4', batchQuery(codes), 'application/x-ndjson');
         return parseResults(codes, responses);
     };
 }

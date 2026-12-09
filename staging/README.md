@@ -12,8 +12,9 @@ Manager. Use their generated email and password in the staging sign-in form.
 Each user sees records for the synthetic client configured for that identity.
 The middleware signs sessions that expire after 45 minutes.
 
-Package `staging/handler.cjs`, `staging/priceLookup.cjs`, and
-`services/claimsSubmissions.cjs` at those relative paths in the Lambda ZIP.
+Package `staging/handler.cjs`, `staging/openSearch.cjs`, `staging/priceLookup.cjs`,
+`staging/priceMap.cjs`, and `services/claimsSubmissions.cjs` at those relative
+paths in the Lambda ZIP.
 The Lambda Node.js runtime provides the AWS SDK. Deploy
 `fiducia360-preview.yaml` with an immutable CodeKey, the
 `SubmissionListFunctionArn` output from the staging transaction stack, and
@@ -24,3 +25,9 @@ staging endpoint returns median facility and non-facility rates from the CMS
 physician fee schedule. CMS OPPS supplies a facility rate when the physician
 schedule has none. Clinical lab, equipment, and drug schedules can supply a
 reference rate when both site-specific rates are unavailable.
+
+Map View uses the CMS geography feed to report national and state aggregates
+by code and setting. It estimates totals by multiplying each per-service CMS
+average by the published service count. A state drilldown can also show the
+range of positive provider-level average allowed amounts from the CMS provider
+feed. Those ranges use a different dataset from the geographic averages.

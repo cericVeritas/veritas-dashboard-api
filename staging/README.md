@@ -42,5 +42,6 @@ archive. Member rankings use an organization-scoped pseudonym.
 Contract Portal uses the staging stack's DynamoDB contract registry. Search
 and creation use the client tied to the signed session. Procedure, state, and
 status filters match exact values. Description search matches case-insensitive
-substrings. The registry stores synthetic contracts independently of the
-claims engine's runtime pricing configuration.
+substrings. An authenticated user can edit or deactivate contracts in their
+organization. Updates check the record revision to avoid overwriting a more
+recent change. Staging repricing takes an active-contract snapshot at intake.

@@ -25,6 +25,17 @@ function registry() {
       records.set(key, record);
       return null;
     },
+    async get(clientId, id) {
+      return records.get(clientId + ':' + id);
+    },
+    async update(clientId, id, revision, changes) {
+      const key = clientId + ':' + id;
+      const current = records.get(key);
+      if (!current || (current.revision ?? 0) !== revision) return { existing: Boolean(current) };
+      const record = { ...current, ...changes };
+      records.set(key, record);
+      return { record };
+    },
     async query(clientId, cursor = 0) {
       queries.push({ clientId, cursor });
       const own = [...records.values()].filter(record => record.clientId === clientId);
@@ -77,4 +88,50 @@ test('rejects zero rates, invalid dates and malformed subjects or filters', asyn
   }
   await assert.rejects(service.search('a', { state: 'XX' }), InvalidContract);
   assert.equal(records.size, 0);
+});
+
+test('loads only owned details and edits an existing contract without changing its identity', async () => {
+  const { service, records } = registry();
+  const { body: { record } } = await service.create('a', member);
+  const stored = records.get('a:' + member.contractId);
+  delete stored.revision;
+  const detail = await service.detail('a', member.contractId);
+  assert.equal(detail.body.record.subjectId, member.subjectId);
+  assert.equal(detail.body.record.revision, 0);
+  assert.equal((await service.detail('b', member.contractId)).statusCode, 404);
+  assert.equal((await service.edit('b', member.contractId, { ...member, revision: 0 })).statusCode, 404);
+  const edited = await service.edit('a', member.contractId, {
+    ...member, contractId: provider.contractId, clientId: 'b', name: 'Edited member rate', rate: '110.50', revision: 0,
+  });
+  assert.equal(edited.statusCode, 200);
+  assert.equal(edited.body.record.contractId, member.contractId);
+  assert.equal(edited.body.record.createdAt, record.createdAt);
+  assert.equal(edited.body.record.rateHundredths, 11050);
+  assert.equal(edited.body.record.revision, 1);
+  assert.equal(edited.body.record.subjectId, undefined);
+  assert.equal((await service.edit('a', member.contractId, { ...member, revision: 0 })).statusCode, 409);
+  assert.equal((await service.search('a', {}))[0].name, 'Edited member rate');
+});
+
+test('deactivates only the authorized record and safely repeats the operation', async () => {
+  const { service } = registry();
+  await service.create('a', member);
+  await service.edit('a', member.contractId, { ...member, rate: '110', revision: 0 });
+  assert.equal((await service.deactivate('b', member.contractId, { revision: 1 })).statusCode, 404);
+  assert.equal((await service.deactivate('a', member.contractId, { revision: 0 })).statusCode, 409);
+  const deactivated = await service.deactivate('a', member.contractId, { revision: 1 });
+  assert.equal(deactivated.body.record.status, 'INACTIVE');
+  assert.equal(deactivated.body.record.revision, 2);
+  assert.equal(deactivated.body.record.rateHundredths, 11000);
+  assert.deepEqual(await service.deactivate('a', member.contractId, { revision: 1 }), deactivated);
+  assert.deepEqual(await service.search('a', { status: 'ACTIVE' }), []);
+  assert.equal((await service.search('a', { status: 'INACTIVE' })).length, 1);
+});
+
+test('rejects an invalid revision or edited rate before updating', async () => {
+  const { service } = registry();
+  await service.create('a', member);
+  await assert.rejects(service.edit('a', member.contractId, { ...member, rate: '0', revision: 0 }), InvalidContract);
+  await assert.rejects(service.deactivate('a', member.contractId, { revision: '0' }), InvalidContract);
+  assert.equal((await service.detail('a', member.contractId)).body.record.revision, 0);
 });

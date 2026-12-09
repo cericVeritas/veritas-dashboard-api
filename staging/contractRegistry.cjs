@@ -6,6 +6,19 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 
 class InvalidContract extends Error {}
 
+function contractKey(id) {
+  if (typeof id !== 'string' || !uuid.test(id)) throw new InvalidContract('Invalid contract ID.');
+  return id.toLowerCase();
+}
+
+function expectedRevision(input) {
+  const revision = input?.revision;
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) {
+    throw new InvalidContract('Invalid contract revision. Refresh the record and try again.');
+  }
+  return revision;
+}
+
 function field(input, name, label, maxLength, required = false) {
   const inputValue = input[name] ?? '';
   const value = typeof inputValue === 'string' ? inputValue.trim() : null;
@@ -43,8 +56,7 @@ function contractInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new InvalidContract('Enter contract details.');
   }
-  const contractId = field(input, 'contractId', 'creation ID', 36, true).toLowerCase();
-  if (!uuid.test(contractId)) throw new InvalidContract('Invalid creation ID.');
+  const contractId = contractKey(field(input, 'contractId', 'contract ID', 36, true));
   const name = field(input, 'name', 'contract name', 120, true);
   const appliesTo = field(input, 'appliesTo', 'contract type', 8, true);
   if (appliesTo !== 'MEMBER' && appliesTo !== 'PROVIDER') {
@@ -76,11 +88,27 @@ function contractInput(input) {
   return { contractId, name, appliesTo, subjectId, ...filters, effectiveFrom, effectiveThrough, rateType, rateHundredths };
 }
 
-function publicRecord({ clientId, subjectId, ...record }) {
-  return record;
+function publicRecord({ clientId, subjectId, revision = 0, ...record }) {
+  return { ...record, revision };
 }
 
-function createContractRegistry({ query, put, now = () => new Date() }) {
+function missing() {
+  return { statusCode: 404, body: { error: 'Contract not found.' } };
+}
+
+function changed() {
+  return { statusCode: 409, body: { error: 'This contract has changed. Reopen it and try again.' } };
+}
+
+function createContractRegistry({ query, put, get, update, now = () => new Date() }) {
+  async function save(clientId, id, revision, details) {
+    const { record, existing } = await update(clientId, id, revision, {
+      ...details, revision: revision + 1, updatedAt: now().toISOString(),
+    });
+    if (record) return { statusCode: 200, body: { record: publicRecord(record) } };
+    return existing ? changed() : missing();
+  }
+
   return {
     async search(clientId, input) {
       const { state, procedureCode, status, description } = criteria(input);
@@ -103,13 +131,34 @@ function createContractRegistry({ query, put, now = () => new Date() }) {
     },
     async create(clientId, input) {
       const details = contractInput(input);
-      const record = { clientId, ...details, createdAt: now().toISOString() };
+      const record = { clientId, ...details, revision: 0, createdAt: now().toISOString() };
       const existing = await put(record);
       if (!existing) return { statusCode: 201, body: { record: publicRecord(record) } };
       if (Object.entries(details).some(([key, value]) => existing[key] !== value)) {
         return { statusCode: 409, body: { error: 'A different contract already uses this creation ID. Reopen the form to create a new contract.' } };
       }
       return { statusCode: 200, body: { record: publicRecord(existing) } };
+    },
+    async detail(clientId, id) {
+      const record = await get(clientId, contractKey(id));
+      if (!record) return missing();
+      return { statusCode: 200, body: { record: { ...publicRecord(record), subjectId: record.subjectId } } };
+    },
+    async edit(clientId, id, input) {
+      const revision = expectedRevision(input);
+      const { contractId, ...details } = contractInput({ ...input, contractId: id });
+      return save(clientId, contractId, revision, details);
+    },
+    async deactivate(clientId, id, input) {
+      const key = contractKey(id);
+      const revision = expectedRevision(input);
+      const current = await get(clientId, key);
+      if (!current) return missing();
+      if (current.status === 'INACTIVE') {
+        return { statusCode: 200, body: { record: publicRecord(current) } };
+      }
+      if ((current.revision ?? 0) !== revision) return changed();
+      return save(clientId, key, revision, { status: 'INACTIVE' });
     },
   };
 }

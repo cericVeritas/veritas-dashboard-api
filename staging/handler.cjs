@@ -124,10 +124,20 @@ exports.handler = async event => {
 
     if (path === '/api/verifyToken' && method === 'POST') return send(200, { user: user(subject) });
     if (path === '/api/account/all' && method === 'GET') return send(200, []);
-    if (path === '/api/contracts' && (method === 'GET' || method === 'POST')) {
+    const contractPath = /^\/api\/contracts\/([^/]+)(\/deactivate)?$/.exec(path);
+    const listsContracts = path === '/api/contracts' && method === 'GET';
+    const createsContract = path === '/api/contracts' && method === 'POST';
+    const readsContract = contractPath && !contractPath[2] && method === 'GET';
+    const editsContract = contractPath && !contractPath[2] && method === 'PUT';
+    const deactivatesContract = contractPath && contractPath[2] && method === 'POST';
+    if (listsContracts || createsContract || readsContract || editsContract || deactivatesContract) {
       if (!contracts || !subject.clientId) return send(503, { error: 'Contract Portal is unavailable.' });
-      if (method === 'GET') {
+      if (listsContracts) {
         return send(200, { records: await contracts.search(subject.clientId, event.queryStringParameters ?? {}) });
+      }
+      if (readsContract) {
+        const { statusCode, body } = await contracts.detail(subject.clientId, contractPath[1]);
+        return send(statusCode, body);
       }
       if (typeof event.body !== 'string' || event.body.length > 4096) {
         return send(400, { error: 'Invalid contract details.' });
@@ -136,7 +146,11 @@ exports.handler = async event => {
       try {
         input = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body);
       } catch { return send(400, { error: 'Invalid contract details.' }); }
-      const { statusCode, body } = await contracts.create(subject.clientId, input);
+      let result;
+      if (createsContract) result = await contracts.create(subject.clientId, input);
+      else if (editsContract) result = await contracts.edit(subject.clientId, contractPath[1], input);
+      else result = await contracts.deactivate(subject.clientId, contractPath[1], input);
+      const { statusCode, body } = result;
       return send(statusCode, body);
     }
     if (path === '/api/claims-engine/analytics' && method === 'GET') {

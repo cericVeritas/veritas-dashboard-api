@@ -104,7 +104,7 @@ Resources:
                 Action: lambda:InvokeFunction
                 Resource: [!Ref ListingArn, !GetAtt Analytics.Arn]
               - Effect: Allow
-                Action: [dynamodb:Query, dynamodb:PutItem]
+                Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
                 Resource: !GetAtt ContractRegistry.Arn
   AnalyticsLogs:
     Type: AWS::Logs::LogGroup
@@ -210,7 +210,7 @@ Resources:
       ProtocolType: HTTP
       CorsConfiguration:
         AllowOrigins: [!Ref AmplifyOrigin]
-        AllowMethods: [GET, POST, OPTIONS]
+        AllowMethods: [GET, POST, PUT, OPTIONS]
         AllowHeaders: [authorization, content-type, cache-control]
         MaxAge: 300
   MiddlewareIntegration:

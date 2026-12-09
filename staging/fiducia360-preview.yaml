@@ -1,0 +1,145 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Isolated Fiducia360 staging middleware for two synthetic claims-engine organizations.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Parameters:
+  CodeBucket:
+    Type: String
+  CodeKey:
+    Type: String
+  ListingArn:
+    Type: String
+  FixtureClientA:
+    Type: String
+    AllowedPattern: 'f360-[a-z0-9]+-a'
+  FixtureClientB:
+    Type: String
+    AllowedPattern: 'f360-[a-z0-9]+-b'
+  AmplifyOrigin:
+    Type: String
+    Default: https://staging.d14ehiegu4hr4c.amplifyapp.com
+Resources:
+  IdentityA:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/operator-a'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"operator-a@example.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  IdentityB:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/operator-b'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"operator-b@example.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  MiddlewareLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}'
+      RetentionInDays: 14
+  MiddlewareRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allows the isolated middleware to authenticate its two synthetic identities and invoke one listing Lambda.
+        must:
+          - Keep claim storage and production authentication resources outside this role.
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StagingSubmissions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt MiddlewareLogs.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref IdentityA, !Ref IdentityB]
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Ref ListingArn
+  Middleware:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Adapts Fiducia360 requests to the private submission listing contract using synthetic staging identities.
+        must:
+          - Sign-in and read-only listing are the only stage data flows.
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      Runtime: nodejs22.x
+      Handler: staging/handler.handler
+      Role: !GetAtt MiddlewareRole.Arn
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+      MemorySize: 256
+      Timeout: 20
+      Environment:
+        Variables:
+          IDENTITY_A_SECRET: !Ref IdentityA
+          IDENTITY_B_SECRET: !Ref IdentityB
+          SUBMISSION_LIST_ARN: !Ref ListingArn
+          FIXTURE_CLIENT_A: !Ref FixtureClientA
+          FIXTURE_CLIENT_B: !Ref FixtureClientB
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: [!Ref AmplifyOrigin]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [authorization, content-type, cache-control]
+        MaxAge: 300
+  MiddlewareIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Middleware.Arn
+      PayloadFormatVersion: '2.0'
+  MiddlewareRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: $default
+      Target: !Sub 'integrations/${MiddlewareIntegration}'
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 15
+        ThrottlingRateLimit: 8
+  InvokeFromApi:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Middleware
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*'
+Outputs:
+  ApiEndpoint:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  TestIdentityASecret:
+    Value: !Ref IdentityA
+  TestIdentityBSecret:
+    Value: !Ref IdentityB

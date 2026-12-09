@@ -36,6 +36,7 @@ import FileController from "../controllers/FileController";
 import CodeController from "../controllers/CodeController";
 import AccountController from "../controllers/AccountController";
 import ContractController from "../controllers/ContractController";
+import ClaimsSubmissionsController from "../controllers/ClaimsSubmissionsController";
 // import CoreController from "../controllers/CoreController";
 
 
@@ -220,6 +221,7 @@ class Server {
         CodeController.init(router);
         AccountController.init(router);
         ContractController.init(router);
+        ClaimsSubmissionsController.init(router);
         Logger.info('init sequence complete')
 
         // Widget.init(router);

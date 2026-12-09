@@ -12,9 +12,8 @@ Manager. Use their generated email and password in the staging sign-in form.
 Each user sees records for the synthetic client configured for that identity.
 The middleware signs sessions that expire after 45 minutes.
 
-Package `staging/handler.cjs`, `staging/openSearch.cjs`, `staging/priceLookup.cjs`,
-`staging/priceMap.cjs`, and `services/claimsSubmissions.cjs` at those relative
-paths in the Lambda ZIP.
+Package the `.cjs` files under `staging/` and `services/claimsSubmissions.cjs`
+at those relative paths in the Lambda ZIP.
 The Lambda Node.js runtime provides the AWS SDK. Deploy
 `fiducia360-preview.yaml` with an immutable CodeKey, the
 `SubmissionListFunctionArn` output from the staging transaction stack, and
@@ -31,3 +30,11 @@ by code and setting. It estimates totals by multiplying each per-service CMS
 average by the published service count. A state drilldown can also show the
 range of positive provider-level average allowed amounts from the CMS provider
 feed. Those ranges use a different dataset from the geographic averages.
+
+The private Analytics Lambda reads the staging transaction index and claims
+bucket configured by `AnalyticsTransactionTable` and `AnalyticsClaimsBucket`.
+It reports only repriced claims in completed submissions, using UTC intake
+dates. Code-type filters count matching claims once and total matching service
+lines. Flat-rate savings remain available in the all-codes view at claim level.
+State and group come from billing-provider and primary subscriber loops in the
+archive. Member rankings use an organization-scoped pseudonym.

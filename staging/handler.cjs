@@ -5,6 +5,7 @@ const { createSubmissionsHandler } = require('../services/claimsSubmissions.cjs'
 const { createPriceLookup, parseProcedureCodes } = require('./priceLookup.cjs');
 const { createOpenSearchRequest } = require('./openSearch.cjs');
 const { createPriceMap, isStateId } = require('./priceMap.cjs');
+const { analyticsFilters } = require('./claimAnalytics.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
@@ -120,6 +121,23 @@ exports.handler = async event => {
 
     if (path === '/api/verifyToken' && method === 'POST') return send(200, { user: user(subject) });
     if (path === '/api/account/all' && method === 'GET') return send(200, []);
+    if (path === '/api/claims-engine/analytics' && method === 'GET') {
+      const filters = analyticsFilters(event.queryStringParameters ?? {});
+      if (!filters) return send(400, { error: 'Select a valid date range of up to 90 days.' });
+      if (!process.env.CLAIMS_ANALYTICS_ARN) return send(503, { error: 'Analytics is unavailable.' });
+      const memberKey = createHmac('sha256', signingKey).update('analytics:' + subject.clientId).digest('hex');
+      const response = await invocation.send(new InvokeCommand({
+        FunctionName: process.env.CLAIMS_ANALYTICS_ARN,
+        Payload: Buffer.from(JSON.stringify({ clientId: subject.clientId, filters, memberKey })),
+      }), { abortSignal: AbortSignal.timeout(18000) });
+      if (response.FunctionError || !response.Payload) throw new Error('Analytics invocation failed');
+      const result = JSON.parse(Buffer.from(response.Payload).toString('utf8'));
+      if (result.error === 'ANALYTICS_RANGE_TOO_LARGE') {
+        return send(422, { error: 'Too many claims for this view. Choose a shorter date range.' });
+      }
+      if (result.clientId !== subject.clientId) throw new Error('Unexpected analytics response');
+      return send(200, { totals: result.totals, options: result.options, rankings: result.rankings });
+    }
     if (path === '/api/pricing/lookup' && method === 'GET') {
       const codes = parseProcedureCodes(event.queryStringParameters?.codes);
       if (!codes) return send(400, { error: 'Enter up to 20 valid five-character CPT or HCPCS codes.' });

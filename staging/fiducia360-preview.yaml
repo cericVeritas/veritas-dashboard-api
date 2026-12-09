@@ -10,6 +10,12 @@ Parameters:
     Type: String
   ListingArn:
     Type: String
+  PricingSearchUrl:
+    Type: String
+    AllowedPattern: 'https://search-[a-z0-9-]+[.][a-z0-9-]+[.]es[.]amazonaws[.]com'
+  PricingSearchSecretArn:
+    Type: String
+    AllowedPattern: 'arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:veritas/claims-engine/staging/opensearch-[A-Za-z0-9]+'
   FixtureClientA:
     Type: String
     AllowedPattern: 'f360-[a-z0-9]+-a'
@@ -47,9 +53,10 @@ Resources:
     Type: AWS::IAM::Role
     Metadata:
       com.aws.cloudformation.Context:
-        why: Allows the isolated middleware to authenticate its two synthetic identities and invoke one listing Lambda.
+        why: Allows the isolated middleware to authenticate its two synthetic identities, invoke the listing Lambda, and read the staging pricing credential.
         must:
           - Keep claim storage and production authentication resources outside this role.
+          - Use the read-only staging pricing credential for the lookup route.
     Properties:
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -68,7 +75,7 @@ Resources:
                 Resource: !GetAtt MiddlewareLogs.Arn
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: [!Ref IdentityA, !Ref IdentityB]
+                Resource: [!Ref IdentityA, !Ref IdentityB, !Ref PricingSearchSecretArn]
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource: !Ref ListingArn
@@ -76,9 +83,10 @@ Resources:
     Type: AWS::Lambda::Function
     Metadata:
       com.aws.cloudformation.Context:
-        why: Adapts Fiducia360 requests to the private submission listing contract using synthetic staging identities.
+        why: Adapts Fiducia360 requests to the private submission listing contract and live pricing search using synthetic staging identities.
         must:
-          - Sign-in and read-only listing are the only stage data flows.
+          - Require a synthetic session for submissions and pricing.
+          - Query only the configured pricing tables and return aggregate rates or code descriptions.
     Properties:
       FunctionName: !Ref AWS::StackName
       Runtime: nodejs22.x
@@ -94,6 +102,8 @@ Resources:
           IDENTITY_A_SECRET: !Ref IdentityA
           IDENTITY_B_SECRET: !Ref IdentityB
           SUBMISSION_LIST_ARN: !Ref ListingArn
+          PRICING_SEARCH_URL: !Ref PricingSearchUrl
+          PRICING_SEARCH_SECRET: !Ref PricingSearchSecretArn
           FIXTURE_CLIENT_A: !Ref FixtureClientA
           FIXTURE_CLIENT_B: !Ref FixtureClientB
   HttpApi:

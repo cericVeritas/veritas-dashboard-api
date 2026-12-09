@@ -2,9 +2,24 @@ const { createHmac, timingSafeEqual } = require('node:crypto');
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
 const { createSubmissionsHandler } = require('../services/claimsSubmissions.cjs');
+const { createPriceLookup, parseProcedureCodes } = require('./priceLookup.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
+const pricingSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
+  ? createPriceLookup({
+      endpoint: process.env.PRICING_SEARCH_URL,
+      getCredentials: async () => {
+        const response = await manager.send(
+          new GetSecretValueCommand({ SecretId: process.env.PRICING_SEARCH_SECRET }),
+          { abortSignal: AbortSignal.timeout(4000) },
+        );
+        const { username, password } = JSON.parse(response.SecretString);
+        if (!username || !password) throw new Error('Invalid staging pricing credential');
+        return { username, password };
+      },
+    })
+  : null;
 const subjects = [
   { key: 'a', email: 'operator-a@example.invalid', secretId: process.env.IDENTITY_A_SECRET,
     id: 'a'.repeat(24), organizationId: '1'.repeat(24), clientId: process.env.FIXTURE_CLIENT_A },
@@ -101,6 +116,12 @@ exports.handler = async event => {
 
     if (path === '/api/verifyToken' && method === 'POST') return send(200, { user: user(subject) });
     if (path === '/api/account/all' && method === 'GET') return send(200, []);
+    if (path === '/api/pricing/lookup' && method === 'GET') {
+      const codes = parseProcedureCodes(event.queryStringParameters?.codes);
+      if (!codes) return send(400, { error: 'Enter up to 20 valid five-character CPT or HCPCS codes.' });
+      if (!pricingSearch) return send(503, { error: 'Pricing lookup is unavailable.' });
+      return send(200, await pricingSearch(codes));
+    }
     const match = /^\/api\/claims-engine\/organizations\/([a-f0-9]{24})\/submissions$/i.exec(path);
     if (method === 'GET' && match) {
       const response = {

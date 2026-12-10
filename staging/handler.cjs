@@ -8,9 +8,12 @@ const { createPriceMap, isStateId } = require('./priceMap.cjs');
 const { analyticsFilters } = require('./claimAnalytics.cjs');
 const { dynamoContracts } = require('./dynamoContracts.cjs');
 const { InvalidContract } = require('./contractRegistry.cjs');
+const { claimsIntake } = require('./claimsIntake.cjs');
+const { claimsStorage } = require('./claimsStorage.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
+const intake = claimsIntake(claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE));
 const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE
   ? dynamoContracts(process.env.CONTRACT_TABLE, process.env.CONTRACT_HISTORY_TABLE) : null;
 const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
@@ -190,8 +193,8 @@ exports.handler = async event => {
       if (!priceMap) return send(503, { error: 'Geographic pricing is unavailable.' });
       return send(200, await priceMap(codes[0], state));
     }
-    const match = /^\/api\/claims-engine\/organizations\/([a-f0-9]{24})\/submissions$/i.exec(path);
-    if (method === 'GET' && match) {
+    const match = /^\/api\/claims-engine\/organizations\/([a-f0-9]{24})\/submissions(?:\/([a-f0-9]{64})(?:\/artifacts\/([a-z0-9]+))?)?$/.exec(path);
+    if (method === 'GET' && match && !match[2]) {
       const response = {
         statusCode: 200,
         status(code) { this.statusCode = code; return this; },
@@ -200,6 +203,10 @@ exports.handler = async event => {
       };
       return list({ params: { organizationId: match[1] }, query: event.queryStringParameters ?? {},
         user: user(subject) }, response);
+    }
+    if (match) {
+      const { statusCode, body } = await intake(subject, match[1], method, match[2], match[3], event);
+      return send(statusCode, body);
     }
     return send(404, { error: 'Endpoint unavailable in the staging preview.' });
   } catch (error) {

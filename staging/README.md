@@ -12,7 +12,8 @@ Manager. Use their generated email and password in the staging sign-in form.
 Each user sees records for the synthetic client configured for that identity.
 The middleware signs sessions that expire after 45 minutes.
 
-Package the `.cjs` files under `staging/` and `services/claimsSubmissions.cjs`
+Run `npm ci --omit=dev --prefix staging`. Package the `.cjs` files under
+`staging/`, `staging/node_modules/`, and `services/claimsSubmissions.cjs`
 at those relative paths in the Lambda ZIP.
 The Lambda Node.js runtime provides the AWS SDK. Deploy
 `fiducia360-preview.yaml` with an immutable CodeKey, the
@@ -50,3 +51,8 @@ fields in the same DynamoDB transaction as each saved change. The history
 endpoint is scoped to the same organization as the contract. Identifier changes
 are recorded without storing member IDs or provider TINs in history. Contracts
 created before tracking began may have only later history entries.
+
+Audit and Reprice accepts 837 uploads up to 4 MiB. Uploads go to the
+versioned staging intake bucket and use the existing claims workflow.
+The transaction index verifies ownership before the API reads submission
+details or returns a two-minute attachment link to a published result.

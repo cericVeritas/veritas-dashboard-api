@@ -97,7 +97,8 @@ Resources:
       com.aws.cloudformation.Context:
         why: Allows the isolated middleware to authenticate synthetic identities and access staging submissions, pricing, and analytics.
         must:
-          - Keep claim storage and production authentication resources outside this role.
+          - Limit intake and downloadable output to the configured synthetic clients.
+          - Authorize transaction manifests against the transaction owner before reading.
           - Use the read-only staging pricing credential for the lookup route.
     Properties:
       AssumeRolePolicyDocument:
@@ -127,6 +128,30 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:PutItem]
                 Resource: !GetAtt ContractHistory.Arn
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AnalyticsTransactionTable}'
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/intake/${FixtureClientA}/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/intake/${FixtureClientB}/*'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/work/*/submission.json'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/work/*/results.json'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/outbound/${FixtureClientA}/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/outbound/${FixtureClientB}/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}'
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - 'work/*/results.json'
+                      - !Sub 'outbound/${FixtureClientA}/*'
+                      - !Sub 'outbound/${FixtureClientB}/*'
   AnalyticsLogs:
     Type: AWS::Logs::LogGroup
     Metadata:
@@ -221,6 +246,8 @@ Resources:
           CLAIMS_ANALYTICS_ARN: !GetAtt Analytics.Arn
           CONTRACT_TABLE: !Ref ContractRegistry
           CONTRACT_HISTORY_TABLE: !Ref ContractHistory
+          CLAIMS_BUCKET: !Ref AnalyticsClaimsBucket
+          TRANSACTION_TABLE: !Ref AnalyticsTransactionTable
           PRICING_SEARCH_URL: !Ref PricingSearchUrl
           PRICING_SEARCH_SECRET: !Ref PricingSearchSecretArn
           FIXTURE_CLIENT_A: !Ref FixtureClientA

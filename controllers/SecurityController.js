@@ -17,6 +17,7 @@ import Logger from "../classes/Logger";
 
 import { signToken, verifyToken } from "../services/jwtHelpers";
 const bcrypt = require("bcrypt");
+const { verifyPassword } = require("../services/verifyPassword.cjs");
 const saltRounds = 10;
 
 
@@ -137,9 +138,10 @@ const securityControllers = {
             }
 
             // check hashed password
-            let passwordValid = bcrypt.compareSync(
+            const passwordValid = await verifyPassword(
                 params.password,
-                user.password
+                user.password,
+                bcrypt.compare
             );
 
             if (user && passwordValid) {

@@ -50,6 +50,37 @@ Resources:
         GenerateStringKey: password
         PasswordLength: 40
         ExcludePunctuation: true
+  IdentityReader:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/reader-a'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"reader-a@example.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  SessionSigningKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/express-session-signing'
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: key
+        PasswordLength: 64
+  SessionDirectory:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: email
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
   MiddlewareLogs:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -118,7 +149,10 @@ Resources:
                 Resource: !GetAtt MiddlewareLogs.Arn
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: [!Ref IdentityA, !Ref IdentityB, !Ref PricingSearchSecretArn]
+                Resource: [!Ref SessionSigningKey, !Ref PricingSearchSecretArn]
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt SessionDirectory.Arn
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource: [!Ref ListingArn, !GetAtt Analytics.Arn]
@@ -240,8 +274,8 @@ Resources:
       Timeout: 20
       Environment:
         Variables:
-          IDENTITY_A_SECRET: !Ref IdentityA
-          IDENTITY_B_SECRET: !Ref IdentityB
+          SESSION_SIGNING_SECRET: !Ref SessionSigningKey
+          SESSION_DIRECTORY_TABLE: !Ref SessionDirectory
           SUBMISSION_LIST_ARN: !Ref ListingArn
           CLAIMS_ANALYTICS_ARN: !GetAtt Analytics.Arn
           CONTRACT_TABLE: !Ref ContractRegistry
@@ -299,6 +333,10 @@ Outputs:
     Value: !Ref IdentityA
   TestIdentityBSecret:
     Value: !Ref IdentityB
+  TestIdentityReaderSecret:
+    Value: !Ref IdentityReader
+  SessionDirectoryName:
+    Value: !Ref SessionDirectory
   ContractRegistryName:
     Value: !Ref ContractRegistry
   ContractHistoryName:

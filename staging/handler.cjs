@@ -1,4 +1,5 @@
-const { createHmac, timingSafeEqual } = require('node:crypto');
+const { createHmac } = require('node:crypto');
+const { DynamoDBClient, GetItemCommand } = require('@aws-sdk/client-dynamodb');
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
 const { createSubmissionsHandler } = require('../services/claimsSubmissions.cjs');
@@ -10,9 +11,11 @@ const { dynamoContracts } = require('./dynamoContracts.cjs');
 const { InvalidContract } = require('./contractRegistry.cjs');
 const { claimsIntake } = require('./claimsIntake.cjs');
 const { claimsStorage } = require('./claimsStorage.cjs');
+const { createExpressSessions } = require('./expressSessions.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
+const directory = new DynamoDBClient();
 const intake = claimsIntake(claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE));
 const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE
   ? dynamoContracts(process.env.CONTRACT_TABLE, process.env.CONTRACT_HISTORY_TABLE) : null;
@@ -32,74 +35,40 @@ const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_
   : null;
 const pricingSearch = openSearch && createPriceLookup(openSearch);
 const priceMap = openSearch && createPriceMap(openSearch);
-const subjects = [
-  { key: 'a', email: 'operator-a@example.invalid', secretId: process.env.IDENTITY_A_SECRET,
-    id: 'a'.repeat(24), organizationId: '1'.repeat(24), clientId: process.env.FIXTURE_CLIENT_A },
-  { key: 'b', email: 'operator-b@example.invalid', secretId: process.env.IDENTITY_B_SECRET,
-    id: 'b'.repeat(24), organizationId: '2'.repeat(24), clientId: process.env.FIXTURE_CLIENT_B },
-];
-const organizationClients = new Map(subjects.map(s => [s.organizationId, s.clientId]));
-let secrets;
-
-async function credentials() {
-  if (!secrets) {
-    secrets = Promise.all(subjects.map(async s => {
-      const result = await manager.send(new GetSecretValueCommand({ SecretId: s.secretId }));
-      const record = JSON.parse(result.SecretString);
-      if (typeof record.password !== 'string' || record.password.length < 32) throw new Error('Invalid staging secret');
-      return record.password;
-    })).catch(error => { secrets = undefined; throw error; });
-  }
-  const [first, second] = await secrets;
-  return { first, second, signingKey: createHmac('sha256', first).update(second).digest() };
+let signingKey;
+function getSigningKey() {
+  signingKey ??= manager.send(new GetSecretValueCommand({ SecretId: process.env.SESSION_SIGNING_SECRET }),
+    { abortSignal: AbortSignal.timeout(4000) }).then(result => {
+    const { key } = JSON.parse(result.SecretString);
+    if (typeof key !== 'string' || key.length < 32) throw new Error('Invalid staging signing key');
+    return key;
+  }).catch(error => {
+    signingKey = undefined;
+    throw error;
+  });
+  return signingKey;
 }
 
-function safeEqual(first, second) {
-  if (typeof first !== 'string' || typeof second !== 'string') return false;
-  const left = Buffer.from(first), right = Buffer.from(second);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
-function signature(payload, key) {
-  return createHmac('sha256', key).update(payload).digest('base64url');
-}
-function sign(subject, key) {
-  const payload = Buffer.from(JSON.stringify({
-    identity: subject.key, exp: Math.floor(Date.now() / 1000) + 2700,
-  })).toString('base64url');
-  return payload + '.' + signature(payload, key);
-}
-function verify(authorization, key) {
-  const match = /^Bearer ([A-Za-z0-9_-]{1,256})\.([A-Za-z0-9_-]{43})$/.exec(authorization ?? '');
-  if (!match || !safeEqual(match[2], signature(match[1], key))) return null;
-  try {
-    const { identity, exp } = JSON.parse(Buffer.from(match[1], 'base64url').toString('utf8'));
-    if (!Number.isInteger(exp) || exp <= Math.floor(Date.now() / 1000)) return null;
-    return subjects.find(s => s.key === identity) ?? null;
-  } catch { return null; }
-}
-function user(subject) {
-  const letter = subject.key.toUpperCase();
-  return {
-    _id: subject.id, username: 'Staging operator ' + letter, firstname: 'Staging', lastname: 'Operator ' + letter,
-    roles: ['user'], accountId: [],
-    organization: { _id: subject.organizationId, name: 'Synthetic organization ' + letter },
-  };
-}
-
-const list = createSubmissionsHandler({
-  organizationClients,
-  findMembership: async (userId, organizationId) => subjects.some(
-    s => s.id === userId && s.organizationId === organizationId),
-  invokeList: async params => {
-    const response = await invocation.send(new InvokeCommand({
-      FunctionName: process.env.SUBMISSION_LIST_ARN, Payload: Buffer.from(JSON.stringify(params)),
-    }), { abortSignal: AbortSignal.timeout(15000) });
-    if (response.FunctionError || !response.Payload) throw new Error('Submission lookup failed');
-    return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
+const sessions = createExpressSessions({
+  getSigningKey,
+  stagingClients: new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean)),
+  async getUser(email) {
+    const response = await directory.send(new GetItemCommand({
+      TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
+    }), { abortSignal: AbortSignal.timeout(4000) });
+    return response.Item ? JSON.parse(response.Item.record.S) : null;
   },
 });
 
-exports.handler = async event => {
+async function invokeList(params) {
+  const response = await invocation.send(new InvokeCommand({
+    FunctionName: process.env.SUBMISSION_LIST_ARN, Payload: Buffer.from(JSON.stringify(params)),
+  }), { abortSignal: AbortSignal.timeout(15000) });
+  if (response.FunctionError || !response.Payload) throw new Error('Submission lookup failed');
+  return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
+}
+
+exports.handler = async (event, context) => {
   const headers = { 'content-type': 'application/json', 'cache-control': 'private, no-store' };
   const send = (statusCode, value) => ({ statusCode, headers, body: JSON.stringify(value) });
   const method = event.requestContext?.http?.method;
@@ -108,25 +77,12 @@ exports.handler = async event => {
   // are sent before the browser includes the authentication token.
   if (method === 'OPTIONS') return { statusCode: 204, headers, body: '' };
   try {
-    if (path === '/api/login' && method === 'POST') {
-      if (!event.body || event.body.length > 4096) return send(400, { error: 'Invalid sign-in.' });
-      let credentialsInput;
-      try {
-        credentialsInput = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body);
-      } catch { return send(400, { error: 'Invalid sign-in.' }); }
-      const subject = subjects.find(s => s.email === credentialsInput?.email);
-      const { first, second, signingKey } = await credentials();
-      const password = subject?.key === 'b' ? second : first;
-      if (!safeEqual(credentialsInput?.password, password) || !subject) return send(401, { error: 'Invalid sign-in.' });
-      return send(200, { user: user(subject), token: sign(subject, signingKey) });
+    if (method === 'POST' && (path === '/api/login' || path === '/api/verifyToken')) {
+      return await sessions.handle(event, context);
     }
-
-    if (!event.headers?.authorization) return send(401, { error: 'Sign in to continue.' });
-    const { signingKey } = await credentials();
-    const subject = verify(event.headers.authorization, signingKey);
+    const subject = await sessions.authenticate(event.headers?.authorization);
     if (!subject) return send(401, { error: 'Sign in to continue.' });
 
-    if (path === '/api/verifyToken' && method === 'POST') return send(200, { user: user(subject) });
     if (path === '/api/account/all' && method === 'GET') return send(200, []);
     const contractPath = /^\/api\/contracts\/([^/]+)(?:\/(deactivate|history))?$/.exec(path);
     const listsContracts = path === '/api/contracts' && method === 'GET';
@@ -136,6 +92,9 @@ exports.handler = async event => {
     const deactivatesContract = contractPath?.[2] === 'deactivate' && method === 'POST';
     const readsContractHistory = contractPath?.[2] === 'history' && method === 'GET';
     if (listsContracts || createsContract || readsContract || editsContract || deactivatesContract || readsContractHistory) {
+      if ((createsContract || editsContract || deactivatesContract) && !subject.canWrite) {
+        return send(403, { error: 'Your organization membership does not allow contract changes.' });
+      }
       if (!contracts || !subject.clientId) return send(503, { error: 'Contract Portal is unavailable.' });
       if (listsContracts) {
         return send(200, { records: await contracts.search(subject.clientId, event.queryStringParameters ?? {}) });
@@ -153,7 +112,7 @@ exports.handler = async event => {
       try {
         input = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body);
       } catch { return send(400, { error: 'Invalid contract details.' }); }
-      const actor = { id: subject.id, name: user(subject).username };
+      const actor = { id: subject.id, name: subject.user.username };
       let result;
       if (createsContract) result = await contracts.create(subject.clientId, input, actor);
       else if (editsContract) result = await contracts.edit(subject.clientId, contractPath[1], input, actor);
@@ -165,7 +124,7 @@ exports.handler = async event => {
       const filters = analyticsFilters(event.queryStringParameters ?? {});
       if (!filters) return send(400, { error: 'Select a valid date range of up to 90 days.' });
       if (!process.env.CLAIMS_ANALYTICS_ARN) return send(503, { error: 'Analytics is unavailable.' });
-      const memberKey = createHmac('sha256', signingKey).update('analytics:' + subject.clientId).digest('hex');
+      const memberKey = createHmac('sha256', await getSigningKey()).update('analytics:' + subject.clientId).digest('hex');
       const response = await invocation.send(new InvokeCommand({
         FunctionName: process.env.CLAIMS_ANALYTICS_ARN,
         Payload: Buffer.from(JSON.stringify({ clientId: subject.clientId, filters, memberKey })),
@@ -194,6 +153,9 @@ exports.handler = async event => {
       return send(200, await priceMap(codes[0], state));
     }
     const match = /^\/api\/claims-engine\/organizations\/([a-f0-9]{24})\/submissions(?:\/([a-f0-9]{64})(?:\/artifacts\/([a-z0-9]+))?)?$/.exec(path);
+    if (match && match[1] !== subject.organizationId) {
+      return send(403, { error: 'Claims submissions are unavailable for this organization.' });
+    }
     if (method === 'GET' && match && !match[2]) {
       const response = {
         statusCode: 200,
@@ -201,10 +163,18 @@ exports.handler = async event => {
         set(key, value) { headers[key.toLowerCase()] = value; },
         json(value) { return send(this.statusCode, value); },
       };
+      const list = createSubmissionsHandler({
+        organizationClients: new Map([[subject.organizationId, subject.clientId]]),
+        findMembership: async (id, org) => id === subject.id && org === subject.organizationId,
+        invokeList,
+      });
       return list({ params: { organizationId: match[1] }, query: event.queryStringParameters ?? {},
-        user: user(subject) }, response);
+        user: subject.user }, response);
     }
     if (match) {
+      if (method === 'POST' && !subject.canWrite) {
+        return send(403, { error: 'Your organization membership does not allow claim submissions.' });
+      }
       const { statusCode, body } = await intake(subject, match[1], method, match[2], match[3], event);
       return send(statusCode, body);
     }

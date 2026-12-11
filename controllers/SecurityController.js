@@ -114,7 +114,6 @@ const securityControllers = {
         try {
             // Get parameters from post request
             let params = req.body;
-            console.log(params);
 
             // Retrieve user by email/username
             let userd = null;
@@ -125,8 +124,7 @@ const securityControllers = {
             }
 
             let user = userd ? { ...userd._doc } : null;
-            
-            console.log(user);
+
             if (!user) {
                 throw new Errors.INVALID_LOGIN();
             }
@@ -157,7 +155,7 @@ const securityControllers = {
                 throw new Errors.INVALID_LOGIN();
             }
         } catch (err) {
-            const safeErr = ErrorManager.getSafeError(err);
+            const safeErr = ErrorManager.getSafeError(err, "Login request failed");
             res.status(safeErr.status).json(safeErr);
         }
     },
@@ -171,8 +169,6 @@ const securityControllers = {
             let token =
                 req.headers.authorization &&
                 req.headers.authorization.replace("Bearer ", "");
-
-            console.log(token);
 
             if (token) {
                 let decoded = null;
@@ -191,8 +187,8 @@ const securityControllers = {
                     }else{
                         throw new Errors.INVALID_TOKEN();
                     }
-                } catch (err) {
-                    Logger.error(err);
+                } catch {
+                    Logger.error("Token verification failed");
                 }
 
                 if(user){
@@ -212,7 +208,7 @@ const securityControllers = {
                 throw new Errors.NO_TOKEN();
             }
         } catch (err) {
-            const safeErr = ErrorManager.getSafeError(err);
+            const safeErr = ErrorManager.getSafeError(err, "Token verification failed");
             res.status(400).json(safeErr);
         }
     },

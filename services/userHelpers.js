@@ -13,15 +13,7 @@ export async function getUserWithToken(user) {
     response.organization = orgs[0];
     //
     response.password = undefined;
-    
-    console.log('=== TOKEN CREATION DEBUG ===');
-    console.log('Original user object:', user);
-    console.log('User roles:', user.roles);
-    console.log('Response object being signed:', response);
-    console.log('Response roles:', response.roles);
-    console.log('Signing token with secret:', properties.TOKEN_SECRET);
-    console.log('Token expiration:', properties.TOKEN_EXPIRATION_TIME);
-    
+
     response.token = jsonwebtoken.sign(response, properties.TOKEN_SECRET, {
         expiresIn: properties.TOKEN_EXPIRATION_TIME,
     });

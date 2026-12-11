@@ -4,8 +4,8 @@ import Logger from "./Logger";
 export class ErrorManager {
     constructor() {}
 
-    getSafeError(err) {
-        Logger.error(err.stack);
+    getSafeError(err, logMessage) {
+        Logger.error(logMessage ?? err.stack);
         if (err instanceof SafeError) {
             return err;
         }

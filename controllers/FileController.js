@@ -133,7 +133,6 @@ const FileController = {
 
     query: async (req, res) => {
         try {
-            console.log('query',req.body, 'user',req.user);
             let q = req.body.search;
             let org = req.body.org;
             let query = {

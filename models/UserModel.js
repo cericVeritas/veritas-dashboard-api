@@ -228,7 +228,6 @@ const userModel = {
     },
 
     async getByEmail(mail) {
-        console.log(mail);
         return await userModel.model.findOne({ email: mail });
     },
 

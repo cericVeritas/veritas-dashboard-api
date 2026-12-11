@@ -230,8 +230,6 @@ const UserController = {
                 data.hideTokens = [...ht];
             }
         }
-        console.log('update user data');
-        console.log(data);
         const update = await UserModel.update(data);
         res.json(update);
 
@@ -278,8 +276,6 @@ const UserController = {
           //     Logger.error("Captcha not valid: ", recatpchaResult);
           //     // throw new Errors.INVALID_CAPTCHA();
           // }
-          console.log('body 🔥',req.body);
-
           let code = req.body.ic;
           let inviteLookup = { role: "contract" };
           if (code) {
@@ -437,7 +433,7 @@ const UserController = {
 
 
       } catch (err) {
-          const safeErr = ErrorManager.getSafeError(err);
+          const safeErr = ErrorManager.getSafeError(err, "Account creation failed");
           res.status(safeErr.status).json(safeErr);
       }
   },

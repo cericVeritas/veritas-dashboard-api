@@ -4,10 +4,12 @@ const { test } = require('node:test');
 const { inspect } = require('node:util');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 
 const signingSecret = randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = signingSecret;
 process.env.TOKEN_EXPIRATION_TIME = '15m';
+process.env.NODE_API = '/api';
 
 // Load the same modules as the service, without starting Express or connecting to MongoDB.
 const load = require('esm-wallaby')(module, { cache: false });
@@ -164,4 +166,67 @@ test('auth errors retain their responses and log fixed diagnostics', async t => 
         ['Login request failed'],
         ['Token verification failed'],
     ]);
+});
+
+test('retiring the previous signing key invalidates existing sessions on both verification paths', async t => {
+    const logs = captureLogs(t);
+    useSyntheticUser(t);
+
+    const previousKey = randomBytes(32).toString('hex');
+    const previousToken = jwt.sign({ id: fixture._id, roles: fixture.roles }, previousKey, {
+        expiresIn: '15m',
+    });
+    const previousRequest = { headers: { authorization: 'Bearer ' + previousToken } };
+    const previousVerification = response();
+    await handle('/verifyToken', previousRequest, previousVerification);
+    assert.equal(previousVerification.body.success, false);
+    assert.equal(previousVerification.body.user, null);
+
+    const denied = response();
+    await authorize('user')[0](previousRequest, denied, () => assert.fail('An old session was authorized'));
+    assert.equal(denied.statusCode, 401);
+    assert.equal(previousRequest.user, undefined);
+
+    const login = response();
+    await handle('/login', { body: { email: fixture.email, password } }, login);
+    assert.equal(login.statusCode, 200);
+    const currentToken = login.body.token;
+    const currentRequest = { headers: { authorization: 'Bearer ' + currentToken } };
+    const currentVerification = response();
+    await handle('/verifyToken', currentRequest, currentVerification);
+    assert.equal(currentVerification.statusCode, 200);
+    assert.equal(currentVerification.body.user._id, fixture._id);
+
+    let allowed = false;
+    await authorize('user')[0](currentRequest, response(), () => { allowed = true; });
+    assert.equal(allowed, true);
+    assert.equal(currentRequest.user.id, fixture._id);
+    assertSensitiveValuesAbsent(logs, previousKey, previousToken, currentToken);
+});
+
+test('database startup and connection failures omit credential-bearing connection details', async t => {
+    const logs = captureLogs(t);
+    t.mock.method(Logger, 'info', (...values) => { logs.push(values); });
+
+    const databasePassword = randomBytes(24).toString('hex');
+    const databaseUrl = 'mongodb://synthetic-user:' + databasePassword + '@example.invalid/synthetic';
+    const originalUrl = properties.DB_URL;
+    properties.DB_URL = databaseUrl;
+    t.after(() => { properties.DB_URL = originalUrl; });
+
+    for (const name of ['User', 'Invite', 'Organization', 'File', 'Code', 'Account']) {
+        t.mock.method(load('../models/' + name + 'Model.js').default, 'init', () => {});
+    }
+    t.mock.method(mongoose, 'connect', async uri => {
+        assert.equal(uri, databaseUrl);
+        throw new Error('Driver failure with connection options ' + uri);
+    });
+
+    const database = load('../classes/database_veritas.js').default;
+    await database.init();
+    await database.getConnection();
+
+    assert.ok(logs.some(entry => entry[0] === 'Database connection initialized.'));
+    assert.ok(logs.some(entry => entry[0] === 'Database connection failed.'));
+    assertSensitiveValuesAbsent(logs, databaseUrl, databasePassword, 'Driver failure with connection options');
 });

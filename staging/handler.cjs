@@ -181,7 +181,7 @@ exports.handler = async (event, context) => {
     return send(404, { error: 'Endpoint unavailable in the staging preview.' });
   } catch (error) {
     if (error instanceof InvalidContract) return send(400, { error: error.message });
-    console.error('Fiducia360 staging request failed', { name: error.name });
+    console.error('Fiducia360 staging request failed');
     return send(502, { error: 'The staging service could not complete this request.' });
   }
 };

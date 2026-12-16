@@ -88,8 +88,8 @@ function createExpressSessions({ getUser, getSigningKey, stagingClients }) {
     if (!member) return res.status(401).json({ error: 'Sign in to continue.' });
     return res.json({ user: member.user });
   });
-  app.use((error, req, res, next) => {
-    console.error('Fiducia360 staging session request failed', { name: error.name });
+  app.use((_error, _req, res, _next) => {
+    console.error('Fiducia360 staging session request failed');
     return res.status(502).json({ error: 'The staging service could not complete this request.' });
   });
   return { handle: serverless(app), authenticate };

@@ -26,7 +26,7 @@ class Database {
      */
     async init() {
         await this.authenticate();
-        Logger.info("db connected at: " + properties.DB_URL);
+        Logger.info("Database connection initialized.");
         Logger.info(">>>>>>>>>>>>>>>>>>>>>>>>>>>");
 
         UserModel.init();
@@ -67,7 +67,7 @@ class Database {
             // Connect
             this.dbConnection = mongoose.connect(properties.DB_URL)
                 .then(() => console.log("Connected via Windows SSH Tunnel"))
-                .catch(err => console.error("Connection Error:", err));;
+                .catch(() => Logger.error("Database connection failed."));
 
             // this.dbConnection = await mongoose.connect(properties.DB_URL, {
             //     useNewUrlParser: true,
@@ -93,9 +93,8 @@ class Database {
             //     console.log("Connected successfully to MongoDB");
             // }
 
-        } catch (err) {
-            Logger.error(`Failed connection to the DB: ${err.message}`);
-            Logger.error(err);
+        } catch {
+            Logger.error("Database connection failed.");
             await new Promise((resolve) => setTimeout(resolve, 5000));
             await this.authenticate();
         }

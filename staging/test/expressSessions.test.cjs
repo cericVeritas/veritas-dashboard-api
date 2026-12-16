@@ -11,12 +11,12 @@ const email = 'operator-a@example.invalid';
 const password = randomBytes(20).toString('hex');
 const passwordHash = bcrypt.hashSync(password, 4);
 
-function fixture() {
+function fixture(getSigningKey) {
   const key = randomBytes(32);
   const membership = { active: true, organizationId: orgA, organizationName: 'Org A', role: 'operator', clientId: 'fixture-a' };
   const record = { id: 'a'.repeat(24), name: 'Operator A', active: true, passwordHash, memberships: [membership] };
   const sessions = createExpressSessions({
-    getSigningKey: async () => key,
+    getSigningKey: getSigningKey ?? (async () => key),
     getUser: async address => address === email ? record : null,
     stagingClients: new Set(['fixture-a', 'fixture-b']),
   });
@@ -74,4 +74,21 @@ test('session verification rejects a valid signature with the wrong audience or 
     const token = jwt.sign({ email, org: orgA }, key, { ...options, ...overrides });
     assert.equal(await authenticate('Bearer ' + token), null);
   }
+});
+
+test('session failures return a generic response and log a fixed diagnostic', async t => {
+  const logs = [];
+  for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
+    t.mock.method(console, level, (...values) => { logs.push(values); });
+  }
+
+  const failure = new Error('Signing failed for ' + email);
+  failure.name = 'UnsafeError-' + password;
+  const { request } = fixture(async () => { throw failure; });
+  const login = await request('/api/login', { email, password });
+
+  assert.deepEqual(login, {
+    status: 502, data: { error: 'The staging service could not complete this request.' },
+  });
+  assert.deepEqual(logs, [['Fiducia360 staging session request failed']]);
 });

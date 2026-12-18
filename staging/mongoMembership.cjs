@@ -42,7 +42,7 @@ function mongoMembershipDirectory({ loadConnection, organizationClients }) {
     const db = await database();
     const filter = identifier.includes('@') ? { email: identifier } : { username: identifier };
     if (id) filter._id = new ObjectId(id);
-    const projection = { username: 1, firstname: 1, lastname: 1, active: 1 };
+    const projection = { username: 1, firstname: 1, lastname: 1, active: 1, roles: 1 };
     if (!id) projection.password = 1;
     const account = await db.collection('users').findOne(filter, { projection, maxTimeMS: 4000 });
     if (!account || account.active === false) return null;

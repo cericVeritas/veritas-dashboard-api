@@ -3,30 +3,35 @@ const serverless = require('serverless-http');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { verifyPassword } = require('../services/verifyPassword.cjs');
+const { FEATURE_ROLES, featureAccess, sessionFeatureRoles } = require('../services/featureRoles.cjs');
 
-const OBJECT_ID = /^[a-f0-9]{24}$/;
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
 const SESSION = { issuer: 'fiducia360-staging', audience: 'fiducia360-staging-api' };
 // Keep unknown accounts on the same password verification path.
 const UNKNOWN_ACCOUNT_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
 function principal(record, organizationId, allowedClients) {
-  if (!record?.active || !OBJECT_ID.test(record.id) || !Array.isArray(record.memberships)) return null;
-  const memberships = record.memberships.filter(membership =>
+  if (!record?.active || !OBJECT_ID.test(record.id)) return null;
+  const existingMemberships = Array.isArray(record.memberships) ? record.memberships : [];
+  const memberships = existingMemberships.filter(membership =>
     membership.active === true && OBJECT_ID.test(membership.organizationId) &&
     allowedClients.has(membership.clientId) && ['operator', 'reader'].includes(membership.role));
-  const membership = organizationId
-    ? memberships.find(candidate => candidate.organizationId === organizationId)
-    : memberships[0];
-  if (!membership) return null;
+  const membership = organizationId === undefined
+    ? memberships[0]
+    : memberships.find(candidate => candidate.organizationId === organizationId);
 
-  const canWrite = membership.role === 'operator';
+  const canWrite = membership?.role === 'operator';
+  const roles = sessionFeatureRoles(record.roles, Boolean(membership));
   return {
-    id: record.id, organizationId: membership.organizationId, clientId: membership.clientId, canWrite,
+    id: record.id, organizationId: membership?.organizationId ?? null, clientId: membership?.clientId ?? null, canWrite,
     user: {
       _id: record.id, username: record.name, firstname: record.firstname, lastname: record.lastname,
-      roles: ['user'], accountId: [],
-      organization: { _id: membership.organizationId, name: membership.organizationName },
-      permissions: { manageContracts: canWrite, submitClaims: canWrite },
+      roles, accountId: [],
+      organization: membership ? { _id: membership.organizationId, name: membership.organizationName } : null,
+      permissions: {
+        manageContracts: canWrite && featureAccess(roles, FEATURE_ROLES.contractPortal),
+        submitClaims: canWrite && featureAccess(roles, FEATURE_ROLES.auditAndReprice),
+      },
     },
   };
 }
@@ -42,7 +47,8 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     } catch {
       return null;
     }
-    if (!OBJECT_ID.test(claims?.sub) || !OBJECT_ID.test(claims.org) || typeof claims.email !== 'string') return null;
+    if (!OBJECT_ID.test(claims?.sub) || (claims.org !== null && !OBJECT_ID.test(claims.org)) ||
+        typeof claims.email !== 'string') return null;
     const member = principal(await getUser(claims.email, claims.sub), claims.org, allowedClients);
     return member?.id === claims.sub ? member : null;
   }
@@ -66,8 +72,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     }
     const { email, password, org } = input ?? {};
     if (typeof email !== 'string' || email.length > 254 ||
-        typeof password !== 'string' || !password || Buffer.byteLength(password) > 72 ||
-        (org != null && (typeof org !== 'string' || !OBJECT_ID.test(org)))) {
+        typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
       return res.status(400).json({ error: 'Invalid sign-in.' });
     }
     const suppliedIdentifier = email.trim();
@@ -75,8 +80,10 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     const record = identifier ? await getUser(identifier) : null;
     const valid = await verifyPassword(password, record?.passwordHash ?? UNKNOWN_ACCOUNT_HASH, bcrypt.compare);
     if (!valid || !record?.active) return res.status(401).json({ error: 'Invalid sign-in.' });
-    const member = principal(record, org, allowedClients);
-    if (!member) return res.status(403).json({ error: 'Sign-in is unavailable for this organization.' });
+    const selection = org == null || org === '' ? undefined
+      : typeof org === 'string' && OBJECT_ID.test(org) ? org.toLowerCase() : null;
+    const member = principal(record, selection, allowedClients);
+    if (!member) return res.status(401).json({ error: 'Invalid sign-in.' });
 
     const key = await getSigningKey();
     const token = jwt.sign({ email: identifier, org: member.organizationId }, key, {

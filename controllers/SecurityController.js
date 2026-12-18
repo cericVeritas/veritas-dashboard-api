@@ -18,8 +18,17 @@ import Logger from "../classes/Logger";
 import { signToken, verifyToken } from "../services/jwtHelpers";
 const bcrypt = require("bcrypt");
 const { verifyPassword } = require("../services/verifyPassword.cjs");
+const { sessionFeatureRoles } = require("../services/featureRoles.cjs");
 const saltRounds = 10;
 
+async function resolveSessionOrganization(userId, selectedId) {
+    if (selectedId === undefined) {
+        const [organization] = await OrganizationModel.findByUser(userId);
+        return organization ?? null;
+    }
+    if (typeof selectedId !== "string" || !/^[a-f0-9]{24}$/i.test(selectedId)) return null;
+    return await OrganizationModel.findByUserAndId(userId, selectedId) ?? null;
+}
 
 const securityControllers = {
     /**
@@ -124,38 +133,28 @@ const securityControllers = {
                 userd = await UserModel.getByUsername(params.email);
             }
 
-            let user = userd ? { ...userd._doc } : null;
+            const user = userd ? { ...userd._doc } : null;
 
             if (!user) {
                 throw new Errors.INVALID_LOGIN();
             }
 
-            if(!params.org){
-                const orgs = await OrganizationModel.findByUser(user._id);
-                user.organization = orgs[0];
-            }else{
-                user.organization = await OrganizationModel.get(params.org);
-            }
-
-            // check hashed password
             const passwordValid = await verifyPassword(
                 params.password,
                 user.password,
                 bcrypt.compare
             );
-
-            if (user && passwordValid) {
-                const token = signToken({ 
-                    id: user._id,
-                    roles: user.roles 
-                });
-                // let u = { ...user._doc };
-                delete user.password;
-                res.status(200).json({ token, user: user });
-            } else {
-                // Error login
+            if (!passwordValid) {
                 throw new Errors.INVALID_LOGIN();
             }
+
+            const selectedId = params.org == null || params.org === "" ? undefined : params.org;
+            user.organization = await resolveSessionOrganization(user._id, selectedId);
+            const org = user.organization ? String(user.organization._id) : null;
+            const token = signToken({ id: user._id, roles: user.roles, org });
+            user.roles = sessionFeatureRoles(user.roles, Boolean(user.organization));
+            delete user.password;
+            res.status(200).json({ token, user });
         } catch (err) {
             const safeErr = ErrorManager.getSafeError(err, "Login request failed");
             res.status(safeErr.status).json(safeErr);
@@ -194,9 +193,12 @@ const securityControllers = {
                 }
 
                 if(user){
-                    const orgs = await OrganizationModel.findByUser(user._id);
-                    // user.organization = orgs[0];
-                    let u = { ...user._doc, organization: orgs[0] };
+                    const organization = await resolveSessionOrganization(user._id, decoded.org);
+                    const u = {
+                        ...user._doc,
+                        organization,
+                        roles: sessionFeatureRoles(user._doc.roles, Boolean(organization)),
+                    };
                     res.json({ user: u });
                 }else{
                     return res.json({

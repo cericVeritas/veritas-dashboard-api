@@ -167,6 +167,11 @@ Resources:
     Properties:
       Name: fiducia360/pre-release/pilot/reader-b
       GenerateSecretString: { SecretStringTemplate: '{}', GenerateStringKey: password, PasswordLength: 40, ExcludePunctuation: true }
+  UnassignedSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: fiducia360/pre-release/pilot/unassigned
+      GenerateSecretString: { SecretStringTemplate: '{}', GenerateStringKey: password, PasswordLength: 40, ExcludePunctuation: true }
   BootstrapLog:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -196,6 +201,7 @@ Resources:
                   - !Ref OperatorBSecret
                   - !Ref ReaderASecret
                   - !Ref ReaderBSecret
+                  - !Ref UnassignedSecret
               - Effect: Allow
                 Action: secretsmanager:PutSecretValue
                 Resource: !Ref PilotReaderSecret
@@ -209,4 +215,5 @@ Outputs:
   OperatorBSecretArn: { Value: !Ref OperatorBSecret }
   ReaderASecretArn: { Value: !Ref ReaderASecret }
   ReaderBSecretArn: { Value: !Ref ReaderBSecret }
+  UnassignedSecretArn: { Value: !Ref UnassignedSecret }
   BootstrapRoleArn: { Value: !GetAtt BootstrapRole.Arn }

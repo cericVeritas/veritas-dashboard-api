@@ -9,6 +9,11 @@ import OrganizationModel from "./OrganizationModel";
 import Logger from "../classes/Logger";
 
 var ip = require('ip');
+const { FEATURE_ROLES } = require('../services/featureRoles.cjs');
+const PROFILE_FIELDS = [
+    'username', 'email', 'firstname', 'lastname', 'title', 'bio', 'location',
+    'avatarFile', 'theme', 'acceptedCookiesAt', 'portfolioTokens', 'hideTokens',
+];
 
 const userModel = {
     /**
@@ -66,7 +71,7 @@ const userModel = {
             // not sure if this will be primary role source, for superadmin probably.
             roles: {
                 type: [String],
-                enum: ['user', 'admin', 'superadmin', 'contract'], // These are the roles available
+                enum: ['user', 'admin', 'superadmin', 'contract', ...Object.values(FEATURE_ROLES)],
                 default: ['user']
             },
 
@@ -200,9 +205,9 @@ const userModel = {
      *
      */
     async update(item) {
-        delete item.password;
-
-        return await userModel.model.findOneAndUpdate({ _id: item._id }, item);
+        const changes = Object.fromEntries(PROFILE_FIELDS
+            .filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]]));
+        return await userModel.model.findOneAndUpdate({ _id: item._id }, { $set: changes }, { runValidators: true });
     },
 
 

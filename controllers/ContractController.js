@@ -2,7 +2,8 @@
 import Properties from "../properties";
 
 // Security
-import { authorize } from "../security/SecurityManager";
+import { authorize, authorizeFeature } from "../security/SecurityManager";
+const { FEATURE_ROLES } = require("../services/featureRoles.cjs");
 
 // Errors
 import ErrorManager from "../classes/ErrorManager";
@@ -20,11 +21,13 @@ const ContractController = {
         router.post(
             baseUrl + "/getGlobalContracts",
             authorize(["USER", "CONTRACT"]),
+            authorizeFeature(FEATURE_ROLES.contractPortal),
             ContractController.getGlobalContracts
         );
         router.post(
             baseUrl + "/applyForGlobalContract",
             authorize(["USER", "CONTRACT"]),
+            authorizeFeature(FEATURE_ROLES.contractPortal),
             ContractController.applyForGlobalContract
         );
     },

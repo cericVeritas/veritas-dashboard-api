@@ -13,6 +13,7 @@ const { claimsIntake } = require('./claimsIntake.cjs');
 const { claimsStorage } = require('./claimsStorage.cjs');
 const { createExpressSessions } = require('./expressSessions.cjs');
 const { organizationClientMap, syntheticSessionUser } = require('./membership.cjs');
+const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
@@ -112,6 +113,8 @@ exports.handler = async (event, context) => {
     }
     const subject = await sessions.authenticate(event.headers?.authorization);
     if (!subject) return send(401, { error: 'Sign in to continue.' });
+    const hasFeature = (...roles) => featureAccess(subject.user.roles, ...roles);
+    const forbidden = () => send(403, { error: 'Your roles or organization membership do not allow this action.' });
 
     if (path === '/api/account/all' && method === 'GET') return send(200, []);
     const contractPath = /^\/api\/contracts\/([^/]+)(?:\/(deactivate|history))?$/.exec(path);
@@ -122,10 +125,11 @@ exports.handler = async (event, context) => {
     const deactivatesContract = contractPath?.[2] === 'deactivate' && method === 'POST';
     const readsContractHistory = contractPath?.[2] === 'history' && method === 'GET';
     if (listsContracts || createsContract || readsContract || editsContract || deactivatesContract || readsContractHistory) {
+      if (!subject.clientId || !hasFeature(FEATURE_ROLES.contractPortal)) return forbidden();
       if ((createsContract || editsContract || deactivatesContract) && !subject.canWrite) {
         return send(403, { error: 'Your organization membership does not allow contract changes.' });
       }
-      if (!contracts || !subject.clientId) return send(503, { error: 'Contract Portal is unavailable.' });
+      if (!contracts) return send(503, { error: 'Contract Portal is unavailable.' });
       if (listsContracts) {
         return send(200, { records: await contracts.search(subject.clientId, event.queryStringParameters ?? {}) });
       }
@@ -150,8 +154,14 @@ exports.handler = async (event, context) => {
       const { statusCode, body } = result;
       return send(statusCode, body);
     }
-    if (path === '/api/claims-engine/analytics' && method === 'GET') {
-      const filters = analyticsFilters(event.queryStringParameters ?? {});
+    const dashboardTotals = path === '/api/claims-engine/dashboard/totals';
+    if ((dashboardTotals || path === '/api/claims-engine/analytics') && method === 'GET') {
+      if (!subject.clientId || !hasFeature(dashboardTotals ? FEATURE_ROLES.dashboard : FEATURE_ROLES.analytics)) {
+        return forbidden();
+      }
+      const query = event.queryStringParameters ?? {};
+      const filters = analyticsFilters(dashboardTotals
+        ? { start: query.start, end: query.end, codeType: 'ALL' } : query);
       if (!filters) return send(400, { error: 'Select a valid date range of up to 90 days.' });
       if (!process.env.CLAIMS_ANALYTICS_ARN) return send(503, { error: 'Analytics is unavailable.' });
       const memberKey = createHmac('sha256', await getSigningKey()).update('analytics:' + subject.clientId).digest('hex');
@@ -165,7 +175,8 @@ exports.handler = async (event, context) => {
         return send(422, { error: 'Too many claims for this view. Choose a shorter date range.' });
       }
       if (result.clientId !== subject.clientId) throw new Error('Unexpected analytics response');
-      return send(200, { totals: result.totals, options: result.options, rankings: result.rankings });
+      return send(200, dashboardTotals ? { totals: result.totals }
+        : { totals: result.totals, options: result.options, rankings: result.rankings });
     }
     if (path === '/api/pricing/lookup' && method === 'GET') {
       const codes = parseProcedureCodes(event.queryStringParameters?.codes);
@@ -174,6 +185,7 @@ exports.handler = async (event, context) => {
       return send(200, await pricingSearch(codes));
     }
     if (path === '/api/pricing/map' && method === 'GET') {
+      if (!hasFeature(FEATURE_ROLES.mapView)) return forbidden();
       const { code, state } = event.queryStringParameters ?? {};
       const codes = parseProcedureCodes(code);
       if (!codes || codes.length !== 1 || (state !== undefined && !isStateId(state))) {
@@ -187,6 +199,7 @@ exports.handler = async (event, context) => {
       return send(403, { error: 'Claims submissions are unavailable for this organization.' });
     }
     if (method === 'GET' && match && !match[2]) {
+      if (!hasFeature(FEATURE_ROLES.dashboard, FEATURE_ROLES.auditAndReprice)) return forbidden();
       const response = {
         statusCode: 200,
         status(code) { this.statusCode = code; return this; },
@@ -202,6 +215,7 @@ exports.handler = async (event, context) => {
         user: subject.user }, response);
     }
     if (match) {
+      if (!hasFeature(FEATURE_ROLES.auditAndReprice)) return forbidden();
       if (method === 'POST' && !subject.canWrite) {
         return send(403, { error: 'Your organization membership does not allow claim submissions.' });
       }

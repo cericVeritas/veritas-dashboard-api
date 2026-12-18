@@ -5,7 +5,8 @@ import Properties from "../properties";
 import FileModel from "../models/FileModel";
 
 // Security
-import { authorize } from "../security/SecurityManager";
+import { authorize, authorizeFeature } from "../security/SecurityManager";
+const { FEATURE_ROLES } = require("../services/featureRoles.cjs");
 
 // Errors
 import Errors from "../classes/Errors";
@@ -27,17 +28,19 @@ const FileController = {
 
     init: router => {
         const baseUrl = `${Properties.API}/file`;
-        router.post(baseUrl + "/upload", authorize(["USER"]), FileController.upload);
+        const readFiles = authorizeFeature(FEATURE_ROLES.dashboard, FEATURE_ROLES.auditAndReprice, FEATURE_ROLES.analytics);
+        const repriceFiles = authorizeFeature(FEATURE_ROLES.auditAndReprice);
+        router.post(baseUrl + "/upload", authorize(["USER"]), repriceFiles, FileController.upload);
         router.post(baseUrl + "", authorize(["ADMIN"]), FileController.create);
         router.delete(baseUrl + "/:id", authorize(["ADMIN"]), FileController.delete);
-        router.get(baseUrl + "/:id", authorize([]), FileController.get);
+        router.get(baseUrl + "/:id", authorize([]), readFiles, FileController.get);
         router.get(baseUrl + "", authorize(["SUPERADMIN"]), FileController.list);
-        router.get(baseUrl + "/org/:id", authorize(["USER"]), FileController.getByOrg);
-        router.get(baseUrl + "/slug/:slug", authorize(["USER"]), FileController.getBySlug);
+        router.get(baseUrl + "/org/:id", authorize(["USER"]), readFiles, FileController.getByOrg);
+        router.get(baseUrl + "/slug/:slug", authorize(["USER"]), readFiles, FileController.getBySlug);
         
-        router.post(baseUrl + "/query", authorize(["USER"]), FileController.query);
-        router.post(baseUrl + "/process", authorize(["USER"]), FileController.process);
-        router.post(baseUrl + "/processBulkRepirce", authorize(["USER"]), FileController.processBulkRepirce);
+        router.post(baseUrl + "/query", authorize(["USER"]), readFiles, FileController.query);
+        router.post(baseUrl + "/process", authorize(["USER"]), repriceFiles, FileController.process);
+        router.post(baseUrl + "/processBulkRepirce", authorize(["USER"]), repriceFiles, FileController.processBulkRepirce);
         router.post(baseUrl + "/:id", authorize(["ADMIN"]), FileController.update);
         
     },

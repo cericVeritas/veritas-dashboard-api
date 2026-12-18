@@ -8,6 +8,7 @@ import Properties from "../properties";
 import ErrorManager from "../classes/ErrorManager";
 import Errors from "../classes/Errors";
 import UserModel from "../models/UserModel";
+const { featureAccess } = require("../services/featureRoles.cjs");
 
 /**
  * Middleware JWT
@@ -71,6 +72,21 @@ export const authorize = (roles = []) => {
 export const initSecurity = (app) => {
     app.use(helmet());
     app.use(cors());
+};
+
+export const authorizeFeature = (...required) => async (req, res, next) => {
+    try {
+        const id = req.user?.id ?? req.user?._id;
+        const user = typeof id === "string" && /^[a-f0-9]{24}$/i.test(id) ? await UserModel.get(id) : null;
+        if (!user || (user.active ?? user._doc?.active) === false ||
+            !featureAccess(user.roles ?? user._doc?.roles, ...required)) {
+            return res.status(403).json({ error: "Your roles do not allow this feature." });
+        }
+    } catch (err) {
+        const safeErr = ErrorManager.getSafeError(err, "Feature authorization failed");
+        return res.status(safeErr.status).json(safeErr);
+    }
+    next();
 };
 
 // ---------------- UTILS FUNCTIONS ---------------- //

@@ -1,3 +1,5 @@
+const { FEATURE_ROLES } = require('../services/featureRoles.cjs');
+
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const EMPLOYER_GROUP_COLLECTION = 'employerGroup';
@@ -45,15 +47,17 @@ function resolveSessionUser(account, organizations, clientForOrganization) {
   }
   return {
     id, active: true, memberships, passwordHash: account.password,
+    roles: Array.isArray(account.roles) ? account.roles.filter(role => typeof role === 'string') : [],
     name: account.username, firstname: account.firstname, lastname: account.lastname,
   };
 }
 
 function syntheticSessionUser(record, clients) {
-  if (!record?.active || !Array.isArray(record.memberships)) return null;
+  if (!record?.active) return null;
   const organizations = [];
   const mapping = new Map();
-  for (const membership of record.memberships) {
+  const memberships = Array.isArray(record.memberships) ? record.memberships : [];
+  for (const membership of memberships) {
     const id = objectId(membership.organizationId);
     if (!id || membership.active !== true || !clients.has(membership.clientId) ||
         !['operator', 'reader'].includes(membership.role)) continue;
@@ -63,7 +67,9 @@ function syntheticSessionUser(record, clients) {
       _admins: membership.role === 'operator' ? [record.id] : [],
     });
   }
-  return resolveSessionUser({ ...record, _id: record.id, password: record.passwordHash, username: record.name },
+  // Preview fixtures created before feature roles still represent full-feature test users.
+  const roles = record.roles ?? (organizations.length ? ['user', ...Object.values(FEATURE_ROLES)] : []);
+  return resolveSessionUser({ ...record, roles, _id: record.id, password: record.passwordHash, username: record.name },
     organizations, id => mapping.get(id));
 }
 

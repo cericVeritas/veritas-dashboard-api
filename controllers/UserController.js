@@ -6,7 +6,7 @@ import fs from "fs";
 import mailer from "./../services/mailer";
 import Handlebars from "handlebars";
 
-import { authorize } from "../security/SecurityManager";
+import { authorize, authorizeFeature } from "../security/SecurityManager";
 
 // Errors
 import Errors from "../classes/Errors";
@@ -24,6 +24,7 @@ import { getUserWithToken } from "../services/userHelpers";
 import { signToken } from "../services/jwtHelpers";
 
 const bcrypt = require("bcrypt");
+const { registrationGrants } = require("../services/featureRoles.cjs");
 const saltRounds = 10;
 
 const UserController = {
@@ -33,7 +34,7 @@ const UserController = {
   init: router => {
     const baseUrl = `${Properties.API}/user`;
     // router.post(baseUrl + "/:id/changePassword", authorize(["ADMIN"]), UserController.changePassword);
-    router.post(baseUrl + "", authorize([]), UserController.create);
+    router.post(baseUrl + "", authorize([]), authorizeFeature('superadmin'), UserController.create);
     router.delete(baseUrl + "/:id", authorize([]), UserController.delete);
     router.get(baseUrl + "/:id", authorize([]), UserController.get);
     // router.get(baseUrl + "/wa/:wa", authorize([]), UserController.getByWallet);
@@ -169,7 +170,11 @@ const UserController = {
   */
   update: async (req, res) => {
     try {
-        let data = req.body;
+        const userId = req.user?.id ?? req.user?._id;
+        const data = { ...req.body };
+        if (typeof userId !== 'string' || userId !== data._id) {
+            return res.status(403).json({ error: "You can only update your own profile." });
+        }
         let type = data.type || null;
         if(type){
             delete data.type;
@@ -276,18 +281,18 @@ const UserController = {
           //     Logger.error("Captcha not valid: ", recatpchaResult);
           //     // throw new Errors.INVALID_CAPTCHA();
           // }
-          let code = req.body.ic;
-          let inviteLookup = { role: "contract" };
-          if (code) {
-              inviteLookup = await InviteModel.findByCode(code);
-              inviteLookup.role = "superadmin";
-          }
-          
-          // Validate inputs
-          if (!req.body.email || !req.body.password)
+          const { ic: code, email, password } = req.body;
+          if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
               throw new Errors.INVALID_BODY();
+          }
+          const normalizedEmail = email.trim().toLowerCase();
+          const inviteLookup = typeof code === 'string' && code ? await InviteModel.findByCode(code) : null;
+          const grants = registrationGrants(normalizedEmail, Boolean(code), inviteLookup);
+          if (!grants) {
+              throw new Errors.INVALID_LOGIN();
+          }
 
-          const userExist = await UserModel.getByEmail(req.body.email);
+          const userExist = await UserModel.getByEmail(normalizedEmail);
 
           if (userExist) {
             console.log('user already exists');
@@ -317,14 +322,13 @@ const UserController = {
           let now = new Date();
           // Register
           const user = await UserModel.create({
-              email: req.body.email,
+              email: normalizedEmail,
             //   username: req.body.email,
               firstname: req.body.firstname,
               lastname: req.body.lastname,
             //   companyURL: req.body.orgUrl,
               password: myPassword,
-              roles: [`${inviteLookup.role}`],
-              accountId: req.body.accountId,
+              ...grants,
               // recaptchaScore: recatpchaResult.score,
               // recaptchaError: recatpchaResult["error-codes"],
           });
@@ -425,8 +429,8 @@ const UserController = {
          
           let u = { ...user._doc };
           delete u.password;
-          if (code) {
-              await InviteModel.updateAccepted(req.body.id);
+          if (inviteLookup) {
+              await InviteModel.updateAccepted(inviteLookup._id);
           }
 
           res.status(200).json({ token, user: u });

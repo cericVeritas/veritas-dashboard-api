@@ -5,7 +5,8 @@ import Properties from "../properties";
 import ClaimModel from "../models/ClaimModel";
 
 // Security
-import { authorize } from "../security/SecurityManager";
+import { authorize, authorizeFeature } from "../security/SecurityManager";
+const { FEATURE_ROLES } = require("../services/featureRoles.cjs");
 
 // Errors
 import Errors from "../classes/Errors";
@@ -25,7 +26,8 @@ const ClaimController = {
       
         router.post(baseUrl + "", authorize(["ADMIN"]), ClaimController.create);
         router.delete(baseUrl + "/:id", authorize(["ADMIN"]), ClaimController.delete);
-        router.get(baseUrl + "/:id", authorize([]), ClaimController.get);
+        router.get(baseUrl + "/:id", authorize([]),
+            authorizeFeature(FEATURE_ROLES.dashboard, FEATURE_ROLES.auditAndReprice, FEATURE_ROLES.analytics), ClaimController.get);
         router.get(baseUrl + "", authorize(["SUPERADMIN"]), ClaimController.list);
     
         router.post(baseUrl + "/:id", authorize(["ADMIN"]), ClaimController.update);

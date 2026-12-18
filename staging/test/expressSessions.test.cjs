@@ -14,7 +14,10 @@ const passwordHash = bcrypt.hashSync(password, 4);
 function fixture(getSigningKey) {
   const key = randomBytes(32);
   const membership = { active: true, organizationId: orgA, organizationName: 'Org A', role: 'operator', clientId: 'fixture-a' };
-  const record = { id: 'a'.repeat(24), name: 'Operator A', active: true, passwordHash, memberships: [membership] };
+  const record = {
+    id: 'a'.repeat(24), name: 'Operator A', active: true, passwordHash, memberships: [membership],
+    roles: ['dashboard', 'audit-and-reprice', 'contract-portal'],
+  };
   const sessions = createExpressSessions({
     getSigningKey: getSigningKey ?? (async () => key),
     getUser: async address => address === email ? record : null,
@@ -45,15 +48,20 @@ test('Express sign-in issues a staging JWT and returns only the active organizat
   });
 });
 
-test('sign-in denies a different organization and invalid credentials', async () => {
-  const { request } = fixture();
-  assert.equal((await request('/api/login', { email, password, org: orgB })).status, 403);
+test('sign-in issues an unscoped token for a different organization and denies invalid credentials', async () => {
+  const { request, key } = fixture();
+  const signIn = await request('/api/login', { email, password, org: orgB });
+  assert.equal(signIn.status, 200);
+  assert.equal(signIn.data.user.organization, null);
+  assert.deepEqual(signIn.data.user.roles, ['dashboard', 'audit-and-reprice', 'contract-portal']);
+  assert.equal(signIn.data.user.permissions.manageContracts, false);
+  assert.equal(jwt.verify(signIn.data.token, key).org, null);
   assert.equal((await request('/api/login', { email, password: 'wrong', org: orgA })).status, 401);
   assert.equal((await request('/api/login', { email: 'unknown@example.invalid', password })).status, 401);
 });
 
-test('live membership changes remove write permission and then revoke an existing session', async () => {
-  const { authenticate, membership, request } = fixture();
+test('live membership changes remove organization access while keeping the application session', async () => {
+  const { authenticate, membership, record, request } = fixture();
   const { data } = await request('/api/login', { email, password });
   const authorization = 'Bearer ' + data.token;
   assert.equal((await authenticate(authorization)).canWrite, true);
@@ -63,8 +71,37 @@ test('live membership changes remove write permission and then revoke an existin
     manageContracts: false, submitClaims: false,
   });
   membership.active = false;
+  const verified = await request('/api/verifyToken', {}, data.token);
+  assert.equal(verified.status, 200);
+  assert.equal(verified.data.user.organization, null);
+  assert.equal((await authenticate(authorization)).clientId, null);
+  record.active = false;
   assert.equal(await authenticate(authorization), null);
-  assert.equal((await request('/api/verifyToken', {}, data.token)).status, 401);
+});
+
+test('an unscoped session adds Contract Portal to live feature roles without storing the grant', async () => {
+  const { record, request } = fixture();
+  delete record.memberships;
+  record.roles = ['settings'];
+  const signIn = await request('/api/login', { email, password });
+  assert.equal(signIn.status, 200);
+  assert.equal(signIn.data.user.organization, null);
+  assert.deepEqual(signIn.data.user.roles, ['settings', 'contract-portal']);
+  assert.deepEqual(record.roles, ['settings']);
+  record.roles = ['map-view'];
+  const updated = await request('/api/verifyToken', {}, signIn.data.token);
+  assert.deepEqual(updated.data.user.roles, ['map-view', 'contract-portal']);
+  assert.deepEqual(updated.data.user.permissions, { manageContracts: false, submitClaims: false });
+});
+
+test('an organization session requires an assigned Contract Portal role', async () => {
+  const { record, request } = fixture();
+  record.roles = ['dashboard'];
+  const signIn = await request('/api/login', { email, password });
+  assert.equal(signIn.status, 200);
+  assert.equal(signIn.data.user.organization._id, orgA);
+  assert.deepEqual(signIn.data.user.roles, ['dashboard']);
+  assert.equal(signIn.data.user.permissions.manageContracts, false);
 });
 
 test('session verification rejects a valid signature with the wrong audience or an expired token', async () => {

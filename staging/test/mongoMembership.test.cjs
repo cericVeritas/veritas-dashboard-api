@@ -23,7 +23,7 @@ test('tenant mapping rejects equivalent organization IDs and shared client parti
 });
 
 test('Mongo-backed sessions keep one organization and recheck admin access and membership', async t => {
-  const account = { _id: userId, username: 'SyntheticOperator', roles: ['superadmin'], password: passwordHash };
+  const account = { _id: userId, username: 'SyntheticOperator', roles: ['contract-portal'], password: passwordHash };
   const own = { _id: new ObjectId(orgA), name: 'A', _users: [userId], _admins: [userId] };
   const other = { _id: new ObjectId(orgB), name: 'B', _users: [], _admins: [userId] };
   const userQueries = [];
@@ -31,8 +31,9 @@ test('Mongo-backed sessions keep one organization and recheck admin access and m
     async findOne(filter, { projection }) {
       assert.ok(filter.email === email || filter.username === account.username);
       if (filter._id) assert.ok(filter._id.equals(userId));
+      assert.equal(projection.roles, 1);
       userQueries.push({ subjectBound: Boolean(filter._id), passwordRead: Boolean(projection.password) });
-      return projection.password ? account : { _id: userId, username: account.username };
+      return projection.password ? account : { _id: userId, username: account.username, roles: account.roles };
     },
   };
   const employerGroup = {
@@ -71,11 +72,14 @@ test('Mongo-backed sessions keep one organization and recheck admin access and m
     return { status: response.statusCode, body: JSON.parse(response.body) };
   };
   const denied = await request('/api/login', { email, password, org: orgB });
-  assert.equal(denied.status, 403);
+  assert.equal(denied.status, 200);
+  assert.equal(denied.body.user.organization, null);
   const login = await request('/api/login', { email: account.username, password, org: orgA });
   assert.equal(login.status, 200);
   assert.equal(login.body.user.organization._id, orgA);
+  assert.deepEqual(login.body.user.roles, ['contract-portal']);
   assert.equal(login.body.user.permissions.manageContracts, true);
+  assert.equal(login.body.user.permissions.submitClaims, false);
   assert.ok(!Object.hasOwn(login.body.user, 'password'));
   const token = login.body.token;
   const subject = await sessions.authenticate('Bearer ' + token);
@@ -88,7 +92,9 @@ test('Mongo-backed sessions keep one organization and recheck admin access and m
 
   own._users = [];
   other._users = [userId];
-  assert.equal((await request('/api/verifyToken', {}, token)).status, 401);
+  const unscoped = await request('/api/verifyToken', {}, token);
+  assert.equal(unscoped.status, 200);
+  assert.equal(unscoped.body.user.organization, null);
   assert.equal(connect.mock.callCount(), 1);
   assert.deepEqual(userQueries, [
     { subjectBound: false, passwordRead: true },

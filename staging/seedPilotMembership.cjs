@@ -3,6 +3,7 @@ const { ObjectId } = require('mongodb');
 const { GetSecretValueCommand, PutSecretValueCommand, SecretsManagerClient } = require('@aws-sdk/client-secrets-manager');
 const { EMPLOYER_GROUP_COLLECTION } = require('./membership.cjs');
 const { openMembershipConnection } = require('./mongoMembership.cjs');
+const { FEATURE_ROLES } = require('../services/featureRoles.cjs');
 
 const DATABASE = 'fiducia360_pilot';
 const GROUPS = [
@@ -14,8 +15,18 @@ const USERS = [
   { id: '6a1100000000000000000002', label: 'b', role: 'operator', secret: 'PILOT_OPERATOR_B_SECRET' },
   { id: '6a1100000000000000000003', label: 'a', role: 'reader', secret: 'PILOT_READER_A_SECRET' },
   { id: '6a1100000000000000000004', label: 'b', role: 'reader', secret: 'PILOT_READER_B_SECRET' },
+  { id: '6a1100000000000000000005', role: 'unassigned', secret: 'PILOT_UNASSIGNED_SECRET' },
 ];
+const PAGE_GRANTS = {
+  operator: Object.values(FEATURE_ROLES),
+  reader: [FEATURE_ROLES.dashboard, FEATURE_ROLES.auditAndReprice, FEATURE_ROLES.contractPortal],
+  unassigned: [FEATURE_ROLES.dashboard, FEATURE_ROLES.mapView, FEATURE_ROLES.settings],
+};
 const secrets = new SecretsManagerClient();
+
+function identityName({ role, label }) {
+  return label ? `${role}-${label}` : role;
+}
 
 async function loadSecret(arn) {
   const response = await secrets.send(new GetSecretValueCommand({ SecretId: arn }));
@@ -37,7 +48,7 @@ function pilotConfiguration(env) {
   if (!/^fiducia360-pre-release-pilot\.cluster-[a-z0-9]+\.[a-z0-9-]+\.docdb\.amazonaws\.com$/.test(endpoint) ||
       !fixturePrefix.test(readerArn) || !readerArn.includes('/membership-reader-') ||
       !/^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:rds!cluster-/.test(env.PILOT_ADMIN_SECRET) ||
-      !USERS.every(user => fixturePrefix.test(env[user.secret]) && env[user.secret].includes(`/${user.role}-${user.label}-`))) {
+      !USERS.every(user => fixturePrefix.test(env[user.secret]) && env[user.secret].includes(`/${identityName(user)}-`))) {
     throw new Error('Pilot membership bootstrap requires the isolated database and credential resources.');
   }
   return { endpoint, readerArn };
@@ -63,11 +74,12 @@ exports.handler = async () => {
     admin = await openMembershipConnection(connectionSettings(adminCredentials, endpoint));
     const db = admin.db;
     await Promise.all(USERS.map(async (user, index) => {
-      const username = `pilot-${user.role}-${user.label}`;
+      const username = `pilot-${identityName(user)}`;
       const password = await hash(fixtureCredentials[index].password, 10);
       await db.collection('users').updateOne({ _id: new ObjectId(user.id) }, { $set: {
         username, email: `${username}@example.invalid`, password, active: true,
-        firstname: 'Pre-release', lastname: `${user.role} ${user.label.toUpperCase()}`,
+        roles: ['user', ...PAGE_GRANTS[user.role]],
+        firstname: 'Pre-release', lastname: identityName(user),
       } }, { upsert: true });
     }));
     await Promise.all(GROUPS.map(group => {

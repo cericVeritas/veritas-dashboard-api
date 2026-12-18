@@ -15,8 +15,9 @@ middleware checks the active membership on each authenticated request and signs
 sessions that expire after 45 minutes.
 
 Run `npm ci --omit=dev --prefix staging`. Package the top-level `.cjs` files in
-`staging/`, `staging/node_modules/`, `services/claimsSubmissions.cjs`, and
-`services/verifyPassword.cjs` at those relative paths in the Lambda ZIP.
+`staging/`, `staging/node_modules/`, `services/claimsSubmissions.cjs`,
+`services/verifyPassword.cjs`, and `services/featureRoles.cjs` at those relative
+paths in the Lambda ZIP.
 The Lambda Node.js runtime provides the AWS SDK. Deploy
 `fiducia360-preview.yaml` with an immutable CodeKey, the
 `SubmissionListFunctionArn` output from the staging transaction stack, and
@@ -73,12 +74,20 @@ with `uri` and `database` fields. Use a MongoDB account with read access to
 these collections over TLS and a separate production `SESSION_SIGNING_SECRET`.
 Point the redesigned frontend at this middleware's API endpoint.
 
-The middleware reads organization membership and permissions on every
-authenticated request. An enrolled user in `_users` can read the organization's
-claims, files, and contracts. The user must also be in `_admins` to manage
-rates or upload claims. A session selects one organization, and removing
-membership revokes that session's organization access. The middleware uses
-the configured claims client for every record lookup and write.
+Authentication issues an application session with or without an organization.
+Selecting an unavailable group leaves the session without an active group.
+The middleware reads the user's current `roles` and organization membership
+on each authenticated request. Losing membership removes organization access
+while preserving the application session.
+
+Issue `dashboard`, `audit-and-reprice`, `map-view`, `analytics`,
+`contract-portal`, `data-feed`, or `settings` in `veritas.users.roles` for the
+corresponding page. Existing `contract` grants Contract Portal access. A session
+without an organization receives Contract Portal page access by default.
+Reading organization contracts or history requires the page role and
+membership in the active group's `_users` array. Managing rates or uploading
+claims also requires `_admins` membership. Dashboard totals and full Analytics
+rankings have their own API routes and permissions.
 
 The staging stack uses its DynamoDB fixture directory with the same membership
 and permission rules. Its Lambda role and environment use staging resources
@@ -93,7 +102,11 @@ with dedicated buckets, transaction and contract tables, and a signing key.
 The middleware, membership verifier, analytics, and submission listing
 functions use immutable artifacts in this stack's deployment bucket. The
 pre-release claims store is for synthetic fixtures. Claim intake and outbound
-delivery are disabled, and the stack has no browser-facing endpoint.
+delivery are disabled. The separate `fiducia360-pre-release-web` stack serves
+the React build and routes same-origin `/api/*` requests to the pre-release
+middleware. Its HTTPS endpoint uses the synthetic pilot membership store.
+[Hosted pre-release portal](https://iw7jvp5gk5.execute-api.us-east-1.amazonaws.com/contract) ·
+[Hosting template](fiducia360-pre-release-web.yaml)
 
 The `fiducia360-pre-release` stack in `us-east-1` completed its initial
 deployment on December 17, 2026. Before pilot setup, health returned HTTP `200`,
@@ -149,9 +162,9 @@ from the isolated subnet.
 ## Production readiness checklist
 
 **The redesign release is on hold.** The production JWT hotfix and key rotation
-were completed on December 14, 2026. Express organization permissions passed in
-staging, and the approved mappings passed isolation and rate-permission checks
-in the synthetic pre-release pilot. The release gates below remain open.
+were completed on December 14, 2026. On December 18, 2026 ET, hosted
+pre-release sign-in, Contract Portal access, and tenant and rate permissions
+passed with synthetic users. The production release blockers below remain open.
 
 ### Staging evidence
 
@@ -213,10 +226,11 @@ DocumentDB cluster and VPC. The pilot uses synthetic users and claim records.
 - [x] The verifier matched both approved groups over verified TLS and confirmed
   effective read-only privileges on `users` and `employerGroup`. The temporary
   bootstrap function and its admin secret grant were removed.
-- [x] One synthetic operator and one synthetic reader in each group signed in
-  through the IAM-invoked API. All four saw their own submission. Cross-group
-  sign-ins and routes returned `403`. Requests for a foreign submission or
-  artifact ID through the caller's own group route returned `404`.
+- [x] In the original IAM-invoked pilot, one synthetic operator and one
+  synthetic reader in each group signed in and saw their own submission.
+  Cross-group sign-ins and routes returned `403` on that build. Requests for a
+  foreign submission or artifact ID through the caller's own group route
+  returned `404`.
 - [x] All four users could access their own 837, 999, and exception report
   links. Both operators downloaded all three artifacts. The six files matched
   their expected SHA-256 digests.
@@ -228,6 +242,45 @@ DocumentDB cluster and VPC. The pilot uses synthetic users and claim records.
 - [x] All 14 middleware tests passed. The live API and membership stacks were
   healthy, with the middleware artifact SHA-256
   `40fb83c8a8564eaeaf836a85881c8a0537d5b5a09c97432a480c6b9cf7e8ada3`.
+- [x] Verified membership checks in legacy Express before binding a session to
+  a group. Live pre-release API tests of the revised policy confirmed that
+  selecting the other pilot organization issues a valid session with no active
+  organization. That session received `403` for organization-scoped claims,
+  contracts, and dashboard totals.
+
+### Hosted pre-release sign-in and Contract Portal
+
+Verified December 18, 2026 ET in desktop Chrome and through the same hosted
+HTTPS API. The pilot used the two approved synthetic organizations above and
+an unaffiliated synthetic user. [Hosted Contract Portal](https://iw7jvp5gk5.execute-api.us-east-1.amazonaws.com/contract)
+
+| Account | Chrome Contract Portal result |
+| --- | --- |
+| No organization | Signed in and opened Contract Portal from the menu and the direct link. The page showed the organization membership notice with no contract rows or rate controls. |
+| Organization A operator | Saw A's one synthetic contract, with edit controls available. |
+| Organization B operator | Saw B's one synthetic contract, with edit controls available. |
+| Organization A read-only | Saw A's one synthetic contract and its History control. Create, Edit, and Deactivate were hidden. |
+
+- [x] Unauthenticated contract requests returned `401`. The unaffiliated
+  session received the default Contract Portal page grant and retained it on
+  session verification. Contract list, detail, history, create, edit, and
+  deactivate requests returned `403` for that session.
+- [x] The two operators and the reader each received exactly their own
+  organization's contract records. Own contract and history requests returned
+  `200`. Cross-organization contract and history requests returned `404` for
+  all three accounts.
+- [x] The hosted API rejected the read-only rate edit with `403` and the
+  organization membership permission error. The contract's rate, revision,
+  and audit history matched their before values.
+- [x] The role and default access changes passed 54 API and 26 frontend
+  regression tests. Eight additional checks passed against the hosted
+  frontend package for route fallback, assets, and request handling.
+
+| Tested artifact | SHA-256 |
+| --- | --- |
+| Pre-release middleware ZIP | `1411fa0bd579bb5ff0db35734247d9fd58fcb858f49360c5f9917533c60cffa0` |
+| React build ZIP | `41c9d8ed69514e87c9b69c2836ab30384c02da7077cc95852d2b88cf9336d921` |
+| Hosted frontend Lambda ZIP | `46a89f6b4d0402ff5f3c5899704ee9068cb63071c6702c1374aa95d8b194e118` |
 
 ### Production JWT hotfix
 
@@ -266,11 +319,10 @@ DocumentDB cluster and VPC. The pilot uses synthetic users and claim records.
   `veritas.employerGroup` collections. Both approved synthetic pilot groups
   were absent from the production membership source when checked. Confirm the
   employer-group IDs, claims-engine client IDs, and accounts approved for a
-  production pilot. Configure the candidate API and frontend origin, then
-  repeat sign-in, two-organization isolation, and read-only rate checks on that
-  candidate. The legacy Express branch for explicitly requested organizations
-  still needs membership validation wherever it remains reachable.
-  [Reviewed Express login](https://github.com/cericVeritas/veritas-dashboard-api/blob/52ec95c23177b6322df785026416703ebb913bdd/controllers/SecurityController.js#L112)
+  production pilot. Confirm their stored page roles. Configure the candidate
+  API and frontend origin, then repeat sign-in with and without an
+  organization, direct-link and role checks, claims and file isolation, and
+  contract permissions on the exact production-configured release candidate.
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -286,14 +338,18 @@ DocumentDB cluster and VPC. The pilot uses synthetic users and claim records.
 - [ ] **837 upload routing.** Some redesigned pages still mount the legacy
   drag-and-drop handler and can send files to `/api/file/upload`. Route 837s
   through the claims workspace and verify the existing client-specific CSV and
-  flat-file paths. [Frontend drop handler](https://github.com/cericVeritas/veritas-dashboard/blob/da9576853dcb3bb86b95f70c906040d33932a0d2/src/App.js#L122) ·
+  flat-file paths. The hosted pilot has intake and outbound delivery disabled.
+  Repeat end-to-end upload and delivery checks on the production-configured
+  candidate. [Frontend drop handler](https://github.com/cericVeritas/veritas-dashboard/blob/da9576853dcb3bb86b95f70c906040d33932a0d2/src/App.js#L122) ·
   [Legacy upload endpoint](https://github.com/cericVeritas/veritas-dashboard/blob/da9576853dcb3bb86b95f70c906040d33932a0d2/src/hooks/useData.js#L393)
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
-  Retrieve and verify the release bundle, capture the deployed transaction
-  stack template and configuration, and pin the exact frontend, API, and claims
-  workflow versions. Rehearse restoring the full release in staging.
+  Capture the hosted pilot changes in committed source and build from pinned
+  frontend, API, and claims workflow revisions. Verify the production routing
+  and direct links. Retrieve and verify the production rollback bundle, record
+  the deployed transaction stack and configuration, and rehearse restoring
+  the full release in staging.
 
 ### Deployment
 
@@ -313,7 +369,8 @@ DocumentDB cluster and VPC. The pilot uses synthetic users and claim records.
 ### Verification
 
 - [ ] Confirm the served revision, production API origin, login redirects, and
-  HTTP 200 for all six redesigned direct links. Verify allowed and denied actions
+  HTTP 200 for all six redesigned direct links. Verify default Contract Portal
+  page access for an unaffiliated user and tenant data and rate permissions
   with two organizations and a read-only account.
 - [ ] Run synthetic Professional and Institutional 837s. Check pricing-source
   selection, fallback, contract precedence, audit and decommissioning outcomes,

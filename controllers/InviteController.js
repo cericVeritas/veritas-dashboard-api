@@ -3,6 +3,7 @@ import Properties from "../properties";
 
 // Database
 import InviteModel from "../models/InviteModel";
+import UserModel from "../models/UserModel";
 
 // Security
 import { authorize } from "../security/SecurityManager";
@@ -13,6 +14,21 @@ import ErrorManager from "../classes/ErrorManager";
 
 import transporter from "../services/mailer";
 import invitationEmail from "../templates/invitationEmail";
+const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs');
+const inviteRoles = new Set(['user', 'admin', 'superadmin', 'contract', ...Object.values(FEATURE_ROLES)]);
+
+async function inviteIssuer(req) {
+    const id = req.user?.id ?? req.user?._id;
+    const user = typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id) ? await UserModel.get(id) : null;
+    if (!user || (user.active ?? user._doc?.active) === false) return null;
+    const roles = user.roles ?? user._doc?.roles;
+    return featureAccess(roles, 'admin', 'superadmin') ? { id, roles } : null;
+}
+
+function mayIssue(issuer, role) {
+    return issuer && inviteRoles.has(role) && (featureAccess(issuer.roles, 'superadmin') ||
+        role === 'user' || role === 'admin' || (role !== 'superadmin' && featureAccess(issuer.roles, role)));
+}
 
 
 
@@ -46,8 +62,11 @@ const InviteController = {
      */
     create: async (req, res) => {
         try {
-            let data = req.body;
-            console.log(data)
+            const data = req.body;
+            const role = data.role ?? 'user';
+            if (!mayIssue(await inviteIssuer(req), role)) {
+                return res.status(403).json({ error: "You cannot issue this role." });
+            }
             let now = new Date();
             // let expires = new Date(now.getTime() + 1000 * 3600 * 24 * 30); // 30 days
             let expires = new Date(now.getTime() + 1000 * 3600); // 1 hour
@@ -55,7 +74,7 @@ const InviteController = {
             let d = {
                 code: inviteCode,
                 email: data.email,
-                role: data.role,
+                role,
                 type: data.type,
                 invitedBy: req.user.id,
                 created: now,
@@ -126,7 +145,14 @@ const InviteController = {
      */
     update: async (req, res) => {
         try {
-            const result = await InviteModel.update(req.body);
+            const issuer = await inviteIssuer(req);
+            const invite = issuer ? await InviteModel.get(req.params.id) : null;
+            const role = req.body.role ?? invite?.role;
+            if (!invite || !mayIssue(issuer, role) ||
+                (!featureAccess(issuer.roles, 'superadmin') && String(invite.invitedBy) !== issuer.id)) {
+                return res.status(403).json({ error: "You cannot change this invitation." });
+            }
+            const result = await InviteModel.update({ ...req.body, _id: req.params.id, role });
             res.json(result);
         } catch (err) {
             const safeErr = ErrorManager.getSafeError(err);

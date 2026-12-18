@@ -1,0 +1,151 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Hosts the Fiducia360 frontend and isolated pilot API at a single pre-release HTTPS origin.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: 'aws-cloudformation@3'
+  com.aws.cloudformation.Context:
+    why: Gives pre-release testers a browser URL and preserves direct links to React routes.
+    must:
+      - Use only the isolated pre-release middleware and artifact bucket.
+      - Keep application authentication and tenant authorization in the existing middleware.
+
+Parameters:
+  ArtifactBucketName:
+    Type: String
+    AllowedPattern: '^fiducia360-pre-release-artifactbucket-[a-z0-9-]+$'
+  SiteCodeKey:
+    Type: String
+    AllowedPattern: '^web-releases/[0-9a-f]{64}/site\.zip$'
+  SiteCodeVersion:
+    Type: String
+    MinLength: 1
+
+Resources:
+  SiteLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-site'
+      RetentionInDays: 30
+
+  SiteRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WriteSiteLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt SiteLogs.Arn
+
+  Site:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Serves the bundled React build with an index fallback for direct page links.
+        must: Serve assets exclusively from the versioned release bundle.
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-site'
+      Runtime: nodejs22.x
+      Handler: previewSite.handler
+      Role: !GetAtt SiteRole.Arn
+      MemorySize: 256
+      Timeout: 5
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref SiteCodeKey
+        S3ObjectVersion: !Ref SiteCodeVersion
+
+  WebGateway:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: HTTP
+
+  SiteIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref WebGateway
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Site.Arn}/invocations'
+      PayloadFormatVersion: '2.0'
+
+  MiddlewareIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Calls the existing live pilot API from the hosted frontend's origin.
+        must: Forward only to the dedicated pre-release middleware.
+    Properties:
+      ApiId: !Ref WebGateway
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:fiducia360-pre-release-middleware/invocations'
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 28000
+
+  SiteRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WebGateway
+      RouteKey: '$default'
+      Target: !Sub 'integrations/${SiteIntegration}'
+
+  MiddlewareRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WebGateway
+      RouteKey: 'ANY /api/{proxy+}'
+      Target: !Sub 'integrations/${MiddlewareIntegration}'
+
+  SitePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Site
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebGateway}/$default/$default'
+
+  MiddlewarePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:fiducia360-pre-release-middleware'
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebGateway}/$default/*/api/*'
+
+  GatewayLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apigateway/${AWS::StackName}'
+      RetentionInDays: 30
+
+  WebStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: [SiteRoute, MiddlewareRoute, SitePermission, MiddlewarePermission]
+    Properties:
+      ApiId: !Ref WebGateway
+      AutoDeploy: true
+      StageName: '$default'
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 30
+        ThrottlingRateLimit: 15
+      AccessLogSettings:
+        DestinationArn: !GetAtt GatewayLogs.Arn
+        Format: '{"requestId":"$context.requestId","route":"$context.routeKey","status":"$context.status"}'
+
+Outputs:
+  FrontendUrl:
+    Value: !GetAtt WebGateway.ApiEndpoint
+  SiteFunctionName:
+    Value: !Ref Site
+  WebApiId:
+    Value: !Ref WebGateway

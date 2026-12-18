@@ -2,6 +2,7 @@ import Database from "../classes/database_veritas";
 import mongoose, { Schema } from "mongoose";
 
 import Logger from "../classes/Logger";
+const { FEATURE_ROLES } = require('../services/featureRoles.cjs');
 
 
 const inviteModel = {
@@ -32,7 +33,7 @@ const inviteModel = {
         },
         role: {
             type: String,
-            enum: ['user', 'admin', 'superadmin'], // These are the roles available
+            enum: ['user', 'admin', 'superadmin', 'contract', ...Object.values(FEATURE_ROLES)],
             default: 'user'
         },
         organization: {
@@ -138,7 +139,10 @@ const inviteModel = {
   *
   */
   async update(item) {
-    return await inviteModel.model.findOneAndUpdate({ _id: item._id }, item);
+    const fields = ['email', 'role', 'type', 'organization', 'expires', 'accountId'];
+    const changes = Object.fromEntries(fields.filter(field => Object.hasOwn(item, field))
+      .map(field => [field, item[field]]));
+    return await inviteModel.model.findOneAndUpdate({ _id: item._id }, { $set: changes }, { runValidators: true });
   },
 
   async findByCode(c) {

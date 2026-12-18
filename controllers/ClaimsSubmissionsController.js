@@ -2,8 +2,9 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 
 import Properties from '../properties';
 import OrganizationModel from '../models/OrganizationModel';
-import { authorize } from '../security/SecurityManager';
+import { authorize, authorizeFeature } from '../security/SecurityManager';
 import { createSubmissionsHandler } from '../services/claimsSubmissions.cjs';
+const { FEATURE_ROLES } = require('../services/featureRoles.cjs');
 
 export default {
     init(router) {
@@ -15,7 +16,7 @@ export default {
         const organizationClients = new Map(Object.entries(JSON.parse(organizationMap))
             .map(([id, clientId]) => [id.toLowerCase(), clientId]));
         router.get(Properties.API + '/claims-engine/organizations/:organizationId/submissions',
-            authorize(['USER']),
+            authorize(['USER']), authorizeFeature(FEATURE_ROLES.dashboard, FEATURE_ROLES.auditAndReprice),
             createSubmissionsHandler({
                 organizationClients,
                 findMembership: (userId, organizationId) => OrganizationModel.findByUserAndId(userId, organizationId),

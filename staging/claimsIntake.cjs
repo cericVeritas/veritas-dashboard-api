@@ -1,8 +1,8 @@
 const { createHash } = require('node:crypto');
+const { CLIENT_ID } = require('./membership.cjs');
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const UPLOAD_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const CLIENT = /^f360-[a-z0-9]+-[ab]$/;
 const SUBMISSION = /^[a-f0-9]{64}$/;
 const ARTIFACTS = {
   '837': { result: 'REPRICED', suffix: '.837' },
@@ -83,7 +83,7 @@ function claimsIntake(storage) {
   }
 
   return async function handle(subject, organizationId, method, id, type, event) {
-    if (subject.organizationId !== organizationId || !CLIENT.test(subject.clientId ?? '')) {
+    if (subject.organizationId !== organizationId || !CLIENT_ID.test(subject.clientId ?? '')) {
       return reply(403, { error: 'Claims submissions are unavailable for this organization.' });
     }
     if (method === 'POST' && !id) return upload(subject.clientId, event);

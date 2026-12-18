@@ -1,10 +1,13 @@
 const { DynamoDBClient, QueryCommand } = require('@aws-sdk/client-dynamodb');
 const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { claimDimensions, projectClaim, summarizeAnalytics } = require('./claimAnalytics.cjs');
+const { organizationClientMap } = require('./membership.cjs');
 
 const dynamo = new DynamoDBClient();
 const s3 = new S3Client();
-const clients = new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B]);
+const clients = process.env.FIDUCIA360_MEMBERSHIP_SOURCE === 'mongodb'
+    ? new Set(organizationClientMap(process.env.CLAIMS_ENGINE_ORGANIZATION_CLIENTS).values())
+    : new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B]);
 const MAX_SUBMISSIONS = 200;
 const MAX_CLAIMS = 2500;
 const MAX_OBJECT_BYTES = 12 * 1024 * 1024;

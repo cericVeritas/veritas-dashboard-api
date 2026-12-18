@@ -1,0 +1,212 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Dedicated private DocumentDB and synthetic sign-in credentials for Fiducia360 pre-release.
+Parameters:
+  S3PrefixListId:
+    Type: String
+    AllowedPattern: 'pl-[a-f0-9]+'
+  DynamoDbPrefixListId:
+    Type: String
+    AllowedPattern: 'pl-[a-f0-9]+'
+Resources:
+  PilotVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.68.24.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+  PilotSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref PilotVpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: 10.68.24.0/26
+      MapPublicIpOnLaunch: false
+  PilotSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref PilotVpc
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: 10.68.24.64/26
+      MapPublicIpOnLaunch: false
+  PilotRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref PilotVpc
+  PilotRoutesA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PilotSubnetA
+      RouteTableId: !Ref PilotRoutes
+  PilotRoutesB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PilotSubnetB
+      RouteTableId: !Ref PilotRoutes
+  RuntimeGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref PilotVpc
+      GroupDescription: Fiducia360 pre-release Lambda access to the pilot database and AWS endpoints
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 27017, ToPort: 27017, CidrIp: 10.68.24.0/24 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.68.24.0/24 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, DestinationPrefixListId: !Ref S3PrefixListId }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, DestinationPrefixListId: !Ref DynamoDbPrefixListId }
+  DatabaseGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref PilotVpc
+      GroupDescription: DocumentDB ingress from the isolated pre-release functions
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 27017, ToPort: 27017, SourceSecurityGroupId: !Ref RuntimeGroup }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 27017, ToPort: 27017, CidrIp: 10.68.24.0/24 }
+  EndpointGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref PilotVpc
+      GroupDescription: AWS interface endpoint ingress from the isolated pre-release functions
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref RuntimeGroup }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.68.24.0/24 }
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref PilotVpc
+      VpcEndpointType: Gateway
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
+      RouteTableIds: [!Ref PilotRoutes]
+  DynamoDbEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref PilotVpc
+      VpcEndpointType: Gateway
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.dynamodb'
+      RouteTableIds: [!Ref PilotRoutes]
+  SecretsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref PilotVpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.secretsmanager'
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PilotSubnetA]
+      SecurityGroupIds: [!Ref EndpointGroup]
+  LambdaEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref PilotVpc
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.lambda'
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PilotSubnetA]
+      SecurityGroupIds: [!Ref EndpointGroup]
+  PilotDbSubnets:
+    Type: AWS::DocDB::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets dedicated to the Fiducia360 pilot database
+      SubnetIds: [!Ref PilotSubnetA, !Ref PilotSubnetB]
+  PilotCluster:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      DBClusterIdentifier: fiducia360-pre-release-pilot
+      DBSubnetGroupName: !Ref PilotDbSubnets
+      EngineVersion: 8.0.0
+      MasterUsername: pilotadmin
+      ManageMasterUserPassword: true
+      StorageEncrypted: true
+      BackupRetentionPeriod: 1
+      VpcSecurityGroupIds: [!Ref DatabaseGroup]
+      ServerlessV2ScalingConfiguration: { MinCapacity: 1, MaxCapacity: 2 }
+      Tags:
+        - { Key: Environment, Value: pre-release }
+        - { Key: created_by, Value: documentdb-skill }
+        - { Key: generation_model, Value: gpt-6 }
+  PilotInstance:
+    Type: AWS::DocDB::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref PilotCluster
+      DBInstanceIdentifier: fiducia360-pre-release-pilot-instance
+      DBInstanceClass: db.serverless
+      Tags:
+        - { Key: Environment, Value: pre-release }
+        - { Key: created_by, Value: documentdb-skill }
+        - { Key: generation_model, Value: gpt-6 }
+  PilotReaderSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: fiducia360/pre-release/pilot/membership-reader
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"pilot_reader","database":"fiducia360_pilot"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  OperatorASecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: fiducia360/pre-release/pilot/operator-a
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  OperatorBSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: fiducia360/pre-release/pilot/operator-b
+      GenerateSecretString: { SecretStringTemplate: '{}', GenerateStringKey: password, PasswordLength: 40, ExcludePunctuation: true }
+  ReaderASecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: fiducia360/pre-release/pilot/reader-a
+      GenerateSecretString: { SecretStringTemplate: '{}', GenerateStringKey: password, PasswordLength: 40, ExcludePunctuation: true }
+  ReaderBSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: fiducia360/pre-release/pilot/reader-b
+      GenerateSecretString: { SecretStringTemplate: '{}', GenerateStringKey: password, PasswordLength: 40, ExcludePunctuation: true }
+  BootstrapLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/fiducia360-pre-release-pilot-seed
+      RetentionInDays: 14
+  BootstrapRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole'
+      Policies:
+        - PolicyName: SeedIsolatedPilotMembership
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref PilotReaderSecret
+                  - !Ref OperatorASecret
+                  - !Ref OperatorBSecret
+                  - !Ref ReaderASecret
+                  - !Ref ReaderBSecret
+              - Effect: Allow
+                Action: secretsmanager:PutSecretValue
+                Resource: !Ref PilotReaderSecret
+Outputs:
+  VpcId: { Value: !Ref PilotVpc }
+  RuntimeSubnetId: { Value: !Ref PilotSubnetA }
+  RuntimeSecurityGroupId: { Value: !Ref RuntimeGroup }
+  ClusterEndpoint: { Value: !GetAtt PilotCluster.Endpoint }
+  MembershipSecretArn: { Value: !Ref PilotReaderSecret }
+  OperatorASecretArn: { Value: !Ref OperatorASecret }
+  OperatorBSecretArn: { Value: !Ref OperatorBSecret }
+  ReaderASecretArn: { Value: !Ref ReaderASecret }
+  ReaderBSecretArn: { Value: !Ref ReaderBSecret }
+  BootstrapRoleArn: { Value: !GetAtt BootstrapRole.Arn }

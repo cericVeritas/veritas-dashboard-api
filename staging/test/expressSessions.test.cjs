@@ -18,7 +18,7 @@ function fixture(getSigningKey) {
   const sessions = createExpressSessions({
     getSigningKey: getSigningKey ?? (async () => key),
     getUser: async address => address === email ? record : null,
-    stagingClients: new Set(['fixture-a', 'fixture-b']),
+    allowedClients: new Set(['fixture-a', 'fixture-b']),
   });
   const request = async (path, body, token) => {
     const response = await sessions.handle({

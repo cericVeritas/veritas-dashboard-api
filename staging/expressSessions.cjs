@@ -9,11 +9,11 @@ const SESSION = { issuer: 'fiducia360-staging', audience: 'fiducia360-staging-ap
 // Keep unknown accounts on the same password verification path.
 const UNKNOWN_ACCOUNT_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
-function principal(record, organizationId, stagingClients) {
+function principal(record, organizationId, allowedClients) {
   if (!record?.active || !OBJECT_ID.test(record.id) || !Array.isArray(record.memberships)) return null;
   const memberships = record.memberships.filter(membership =>
     membership.active === true && OBJECT_ID.test(membership.organizationId) &&
-    stagingClients.has(membership.clientId) && ['operator', 'reader'].includes(membership.role));
+    allowedClients.has(membership.clientId) && ['operator', 'reader'].includes(membership.role));
   const membership = organizationId
     ? memberships.find(candidate => candidate.organizationId === organizationId)
     : memberships[0];
@@ -31,19 +31,19 @@ function principal(record, organizationId, stagingClients) {
   };
 }
 
-function createExpressSessions({ getUser, getSigningKey, stagingClients }) {
+function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION }) {
   async function authenticate(authorization) {
     const bearer = /^Bearer ([\w.-]{1,2048})$/i.exec(authorization ?? '');
     if (!bearer) return null;
     const key = await getSigningKey();
     let claims;
     try {
-      claims = jwt.verify(bearer[1], key, { ...SESSION, algorithms: ['HS256'] });
+      claims = jwt.verify(bearer[1], key, { ...session, algorithms: ['HS256'] });
     } catch {
       return null;
     }
     if (!OBJECT_ID.test(claims?.sub) || !OBJECT_ID.test(claims.org) || typeof claims.email !== 'string') return null;
-    const member = principal(await getUser(claims.email), claims.org, stagingClients);
+    const member = principal(await getUser(claims.email, claims.sub), claims.org, allowedClients);
     return member?.id === claims.sub ? member : null;
   }
 
@@ -70,16 +70,17 @@ function createExpressSessions({ getUser, getSigningKey, stagingClients }) {
         (org != null && (typeof org !== 'string' || !OBJECT_ID.test(org)))) {
       return res.status(400).json({ error: 'Invalid sign-in.' });
     }
-    const normalizedEmail = email.trim().toLowerCase();
-    const record = normalizedEmail ? await getUser(normalizedEmail) : null;
+    const suppliedIdentifier = email.trim();
+    const identifier = suppliedIdentifier.includes('@') ? suppliedIdentifier.toLowerCase() : suppliedIdentifier;
+    const record = identifier ? await getUser(identifier) : null;
     const valid = await verifyPassword(password, record?.passwordHash ?? UNKNOWN_ACCOUNT_HASH, bcrypt.compare);
     if (!valid || !record?.active) return res.status(401).json({ error: 'Invalid sign-in.' });
-    const member = principal(record, org, stagingClients);
+    const member = principal(record, org, allowedClients);
     if (!member) return res.status(403).json({ error: 'Sign-in is unavailable for this organization.' });
 
     const key = await getSigningKey();
-    const token = jwt.sign({ email: normalizedEmail, org: member.organizationId }, key, {
-      ...SESSION, subject: member.id, algorithm: 'HS256', expiresIn: '45m',
+    const token = jwt.sign({ email: identifier, org: member.organizationId }, key, {
+      ...session, subject: member.id, algorithm: 'HS256', expiresIn: '45m',
     });
     return res.json({ token, user: member.user });
   });

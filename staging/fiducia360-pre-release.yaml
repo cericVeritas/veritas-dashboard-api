@@ -1,0 +1,782 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Isolated Fiducia360 pre-release middleware and membership verification with IAM-only invocation.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: Dedicated pre-release functions, signing key, claims storage, and data tables.
+    must:
+      - Keep all invocations behind AWS IAM.
+      - Validate membership with the explicitly approved database credential and pilot map.
+      - Keep claim intake and delivery disconnected in this verification environment.
+Parameters:
+  MiddlewareCodeKey:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|releases/[a-f0-9]{64}/middleware[.]zip)'
+    Description: Immutable middleware artifact in this stack's deployment bucket.
+  ListingCodeKey:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|releases/[a-f0-9]{64}/submissions-list[.]jar)'
+    Description: Immutable submission listing artifact in this stack's deployment bucket.
+  MembershipMongoSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+)'
+    Description: ARN of the approved read-only membership credential.
+  PilotMembershipSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:fiducia360/pre-release/pilot/membership-reader-[A-Za-z0-9]+)'
+    Description: Read-only credential for the dedicated pilot membership database.
+  PilotRuntimeSubnetId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|subnet-[a-f0-9]+)'
+  PilotRuntimeSecurityGroupId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|sg-[a-f0-9]+)'
+  ApprovedOrganizationClientMap:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Approved JSON object mapping distinct MongoDB organization IDs to claims client IDs.
+  VerifierVpcId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|vpc-[a-f0-9]+)'
+    Description: Existing VPC containing the membership database.
+  VerifierVpcCidr:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|[0-9.]+/[0-9]{1,2})'
+    Description: IPv4 CIDR of the existing database VPC.
+  VerifierSubnetCidr:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|[0-9.]+/[0-9]{1,2})'
+    Description: Unallocated IPv4 CIDR within the VPC for the dedicated verifier subnet.
+  VerifierAvailabilityZone:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|[a-z0-9-]+)'
+    Description: Availability Zone of the dedicated verifier subnet and interface endpoint.
+  VerifierDatabaseSourceGroupId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|sg-[a-f0-9]+)'
+    Description: Existing VPC group already admitted by the DocumentDB ingress rules.
+Rules:
+  PilotMapRequiresCredential:
+    RuleCondition: !Not [!Equals [!Ref ApprovedOrganizationClientMap, '']]
+    Assertions:
+      - Assert: !Or
+          - !Not [!Equals [!Ref MembershipMongoSecretArn, '']]
+          - !Not [!Equals [!Ref PilotMembershipSecretArn, '']]
+        AssertDescription: Supply the membership credential before configuring the approved pilot map.
+  PilotMembershipNetworkInputs:
+    RuleCondition: !Not [!Equals [!Ref PilotMembershipSecretArn, '']]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref PilotRuntimeSubnetId, '']]
+          - !Not [!Equals [!Ref PilotRuntimeSecurityGroupId, '']]
+        AssertDescription: Supply the subnet and security group of the isolated pilot membership database.
+  VerifierNetworkInputs:
+    RuleCondition: !Not [!Equals [!Ref VerifierVpcId, '']]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref VerifierVpcCidr, '']]
+          - !Not [!Equals [!Ref VerifierSubnetCidr, '']]
+          - !Not [!Equals [!Ref VerifierAvailabilityZone, '']]
+          - !Not [!Equals [!Ref VerifierDatabaseSourceGroupId, '']]
+          - !Not [!Equals [!Ref MembershipMongoSecretArn, '']]
+          - !Not [!Equals [!Ref MiddlewareCodeKey, '']]
+          - !Not [!Equals [!Ref ListingCodeKey, '']]
+        AssertDescription: The private verifier needs complete network inputs and a deployed membership credential.
+Conditions:
+  DeployFunctions: !And [!Not [!Equals [!Ref MiddlewareCodeKey, '']], !Not [!Equals [!Ref ListingCodeKey, '']]]
+  HasPilotMembership: !Not [!Equals [!Ref PilotMembershipSecretArn, '']]
+  HasMembershipCredential: !Not [!Equals [!Ref MembershipMongoSecretArn, '']]
+  HasEffectiveMembershipCredential: !Or [!Condition HasPilotMembership, !Condition HasMembershipCredential]
+  MembershipConfigured: !And [!Condition HasEffectiveMembershipCredential, !Not [!Equals [!Ref ApprovedOrganizationClientMap, '']]]
+  VerifierPrivateNetwork: !Not [!Equals [!Ref VerifierVpcId, '']]
+  DeployPilotVerifierRole: !And [!Condition DeployFunctions, !Condition HasPilotMembership]
+Resources:
+  VerifierSubnet:
+    Type: AWS::EC2::Subnet
+    Condition: VerifierPrivateNetwork
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Places only the membership verifier and its Secrets Manager endpoint in the database VPC.
+        must:
+          - Use an unallocated range and a dedicated route table and network ACL.
+          - Reuse the existing DocumentDB source-group rule without changing that rule.
+    Properties:
+      VpcId: !Ref VerifierVpcId
+      AvailabilityZone: !Ref VerifierAvailabilityZone
+      CidrBlock: !Ref VerifierSubnetCidr
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-verifier' }]
+  VerifierRouteTable:
+    Type: AWS::EC2::RouteTable
+    Condition: VerifierPrivateNetwork
+    Properties:
+      VpcId: !Ref VerifierVpcId
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-verifier' }]
+  VerifierRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: VerifierPrivateNetwork
+    Properties:
+      SubnetId: !Ref VerifierSubnet
+      RouteTableId: !Ref VerifierRouteTable
+  VerifierNetworkAcl:
+    Type: AWS::EC2::NetworkAcl
+    Condition: VerifierPrivateNetwork
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Restricts the new subnet's traffic independently of the existing DocumentDB source group.
+        must:
+          - Allow the database port, local Secrets Manager traffic, and response ports.
+    Properties:
+      VpcId: !Ref VerifierVpcId
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-verifier' }]
+  VerifierAclAssociation:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Condition: VerifierPrivateNetwork
+    Properties:
+      SubnetId: !Ref VerifierSubnet
+      NetworkAclId: !Ref VerifierNetworkAcl
+  VerifierDatabaseEgress:
+    Type: AWS::EC2::NetworkAclEntry
+    Condition: VerifierPrivateNetwork
+    Properties:
+      NetworkAclId: !Ref VerifierNetworkAcl
+      RuleNumber: 100
+      Protocol: 6
+      RuleAction: allow
+      Egress: true
+      CidrBlock: !Ref VerifierVpcCidr
+      PortRange: { From: 27017, To: 27017 }
+  VerifierResponseIngress:
+    Type: AWS::EC2::NetworkAclEntry
+    Condition: VerifierPrivateNetwork
+    Properties:
+      NetworkAclId: !Ref VerifierNetworkAcl
+      RuleNumber: 100
+      Protocol: 6
+      RuleAction: allow
+      Egress: false
+      CidrBlock: !Ref VerifierVpcCidr
+      PortRange: { From: 1024, To: 65535 }
+  VerifierEndpointEgress:
+    Type: AWS::EC2::NetworkAclEntry
+    Condition: VerifierPrivateNetwork
+    Properties:
+      NetworkAclId: !Ref VerifierNetworkAcl
+      RuleNumber: 110
+      Protocol: 6
+      RuleAction: allow
+      Egress: true
+      CidrBlock: !Ref VerifierSubnetCidr
+      PortRange: { From: 443, To: 443 }
+  VerifierEndpointIngress:
+    Type: AWS::EC2::NetworkAclEntry
+    Condition: VerifierPrivateNetwork
+    Properties:
+      NetworkAclId: !Ref VerifierNetworkAcl
+      RuleNumber: 110
+      Protocol: 6
+      RuleAction: allow
+      Egress: false
+      CidrBlock: !Ref VerifierSubnetCidr
+      PortRange: { From: 443, To: 443 }
+  VerifierEndpointResponses:
+    Type: AWS::EC2::NetworkAclEntry
+    Condition: VerifierPrivateNetwork
+    Properties:
+      NetworkAclId: !Ref VerifierNetworkAcl
+      RuleNumber: 120
+      Protocol: 6
+      RuleAction: allow
+      Egress: true
+      CidrBlock: !Ref VerifierSubnetCidr
+      PortRange: { From: 1024, To: 65535 }
+  VerifierEndpointClientGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: VerifierPrivateNetwork
+    Properties:
+      GroupDescription: Identifies the pre-release verifier to the private Secrets Manager endpoint.
+      VpcId: !Ref VerifierVpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref VerifierSubnetCidr
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-verifier-endpoint-client' }]
+  VerifierSecretsEndpointGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: VerifierPrivateNetwork
+    Properties:
+      GroupDescription: Accepts HTTPS from the pre-release verifier client group.
+      VpcId: !Ref VerifierVpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId: !Ref VerifierEndpointClientGroup
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 1024
+          ToPort: 65535
+          CidrIp: !Ref VerifierSubnetCidr
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-verifier-secrets-endpoint' }]
+  VerifierSecretsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: VerifierPrivateNetwork
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Lets the isolated verifier retrieve one credential over PrivateLink.
+        must:
+          - Use endpoint-specific DNS so the VPC resolver behavior stays the same for existing workloads.
+    Properties:
+      VpcId: !Ref VerifierVpcId
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.secretsmanager'
+      SubnetIds: [!Ref VerifierSubnet]
+      SecurityGroupIds: [!Ref VerifierSecretsEndpointGroup]
+      PrivateDnsEnabled: false
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action: 'secretsmanager:GetSecretValue'
+            Resource: !Ref MembershipMongoSecretArn
+            Condition:
+              ArnEquals:
+                'aws:PrincipalArn': !GetAtt VerifierRole.Arn
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-verifier-secrets' }]
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Holds immutable middleware and submission listing artifacts for this stack.
+        must:
+          - Keep deployment artifacts separate from claim files.
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      VersioningConfiguration: { Status: Enabled }
+  ArtifactBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt ArtifactBucket.Arn, !Sub '${ArtifactBucket.Arn}/*']
+            Condition:
+              Bool: { 'aws:SecureTransport': 'false' }
+  ClaimsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Isolates any explicitly seeded pre-release claim artifacts.
+        must:
+          - Accept only pre-release test data.
+          - Do not attach intake or delivery event sources.
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      VersioningConfiguration: { Status: Enabled }
+  ClaimsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ClaimsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt ClaimsBucket.Arn, !Sub '${ClaimsBucket.Arn}/*']
+            Condition:
+              Bool: { 'aws:SecureTransport': 'false' }
+  TransactionIndex:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Stores the submission summaries used in private pre-release listing and analytics.
+        must:
+          - Match the claims-engine transaction key and RecentSubmissions projection.
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: submissionId, AttributeType: S }
+        - { AttributeName: claimOrdinal, AttributeType: N }
+        - { AttributeName: recentScope, AttributeType: S }
+        - { AttributeName: recentAt, AttributeType: N }
+      KeySchema:
+        - { AttributeName: submissionId, KeyType: HASH }
+        - { AttributeName: claimOrdinal, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: RecentSubmissions
+          KeySchema:
+            - { AttributeName: recentScope, KeyType: HASH }
+            - { AttributeName: recentAt, KeyType: RANGE }
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [clientId, filename, workflowStatus]
+  ContractRegistry:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: clientId, AttributeType: S }
+        - { AttributeName: contractId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: clientId, KeyType: HASH }
+        - { AttributeName: contractId, KeyType: RANGE }
+  ContractHistory:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: contractKey, AttributeType: S }
+        - { AttributeName: revision, AttributeType: N }
+      KeySchema:
+        - { AttributeName: contractKey, KeyType: HASH }
+        - { AttributeName: revision, KeyType: RANGE }
+  SessionSigningKey:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub '${AWS::StackName}/express-session-signing'
+      Description: Dedicated signing key for IAM-gated Fiducia360 pre-release sessions.
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: key
+        PasswordLength: 64
+        ExcludePunctuation: true
+  MiddlewareLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-middleware'
+      RetentionInDays: 14
+  AnalyticsLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-analytics'
+      RetentionInDays: 14
+  ListingLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-list'
+      RetentionInDays: 14
+  VerifierLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-membership-check'
+      RetentionInDays: 14
+  MiddlewareRole:
+    Type: AWS::IAM::Role
+    Condition: DeployFunctions
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Reads private pre-release submissions and manages the isolated contract registry.
+        must:
+          - Limit writes to the pre-release contract tables.
+          - Attach the configured read-only membership credential only when tenant mapping is enabled.
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: PreReleasePortal
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt MiddlewareLogs.Arn
+              - !If
+                - MembershipConfigured
+                - Effect: Allow
+                  Action: 'secretsmanager:GetSecretValue'
+                  Resource:
+                    - !Ref SessionSigningKey
+                    - !If [HasPilotMembership, !Ref PilotMembershipSecretArn, !Ref MembershipMongoSecretArn]
+                - !Ref AWS::NoValue
+              - !If
+                - HasPilotMembership
+                - Effect: Allow
+                  Action:
+                    - ec2:CreateNetworkInterface
+                    - ec2:DescribeNetworkInterfaces
+                    - ec2:DescribeSubnets
+                    - ec2:DeleteNetworkInterface
+                    - ec2:AssignPrivateIpAddresses
+                    - ec2:UnassignPrivateIpAddresses
+                  Resource: '*'
+                - !Ref AWS::NoValue
+              - !If
+                - HasPilotMembership
+                - Effect: Deny
+                  Action:
+                    - ec2:CreateNetworkInterface
+                    - ec2:DescribeNetworkInterfaces
+                    - ec2:DescribeSubnets
+                    - ec2:DeleteNetworkInterface
+                    - ec2:AssignPrivateIpAddresses
+                    - ec2:UnassignPrivateIpAddresses
+                  Resource: '*'
+                  Condition:
+                    ArnEquals:
+                      'lambda:SourceFunctionArn': !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-middleware'
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action: 'lambda:InvokeFunction'
+                Resource: [!GetAtt SubmissionList.Arn, !GetAtt Analytics.Arn]
+              - Effect: Allow
+                Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt ContractRegistry.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query, dynamodb:PutItem]
+                Resource: !GetAtt ContractHistory.Arn
+              - Effect: Allow
+                Action: 'dynamodb:GetItem'
+                Resource: !GetAtt TransactionIndex.Arn
+              - Effect: Allow
+                Action: 's3:GetObject'
+                Resource:
+                  - !Sub '${ClaimsBucket.Arn}/work/*/submission.json'
+                  - !Sub '${ClaimsBucket.Arn}/work/*/results.json'
+                  - !Sub '${ClaimsBucket.Arn}/outbound/*'
+              - Effect: Allow
+                Action: 's3:ListBucket'
+                Resource: !GetAtt ClaimsBucket.Arn
+                Condition:
+                  StringLike:
+                    's3:prefix': ['work/*/results.json', 'outbound/*']
+  AnalyticsRole:
+    Type: AWS::IAM::Role
+    Condition: DeployFunctions
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: ReadPreReleaseAnalytics
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt AnalyticsLogs.Arn
+              - Effect: Allow
+                Action: 'dynamodb:Query'
+                Resource: !Sub '${TransactionIndex.Arn}/index/RecentSubmissions'
+              - Effect: Allow
+                Action: 's3:GetObject'
+                Resource:
+                  - !Sub '${ClaimsBucket.Arn}/work/*/submission.json'
+                  - !Sub '${ClaimsBucket.Arn}/work/*/claims.jsonl'
+                  - !Sub '${ClaimsBucket.Arn}/work/*/claims/*.json'
+                  - !Sub '${ClaimsBucket.Arn}/work/*/decisions/*.json'
+                  - !Sub '${ClaimsBucket.Arn}/archive/*'
+  ListingRole:
+    Type: AWS::IAM::Role
+    Condition: DeployFunctions
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: ReadPreReleaseSummaries
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ListingLogs.Arn
+              - Effect: Allow
+                Action: 's3:GetObject'
+                Resource: !Sub '${ClaimsBucket.Arn}/work/*/results.json'
+              - Effect: Allow
+                Action: 's3:ListBucket'
+                Resource: !GetAtt ClaimsBucket.Arn
+                Condition:
+                  StringLike: { 's3:prefix': 'work/*' }
+              - Effect: Allow
+                Action: 'dynamodb:GetItem'
+                Resource: !GetAtt TransactionIndex.Arn
+              - Effect: Allow
+                Action: 'dynamodb:Query'
+                Resource: !Sub '${TransactionIndex.Arn}/index/RecentSubmissions'
+  VerifierRole:
+    Type: AWS::IAM::Role
+    Condition: DeployFunctions
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Tests network connectivity and effective grants with the approved membership credential.
+        must:
+          - Give this function only logging and explicitly configured secret access.
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: ReadApprovedMembershipSecret
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt VerifierLogs.Arn
+              - !If
+                - HasMembershipCredential
+                - Effect: Allow
+                  Action: 'secretsmanager:GetSecretValue'
+                  Resource: !Ref MembershipMongoSecretArn
+                - !Ref AWS::NoValue
+              - !If
+                - VerifierPrivateNetwork
+                - Effect: Allow
+                  Action:
+                    - 'ec2:CreateNetworkInterface'
+                    - 'ec2:DescribeNetworkInterfaces'
+                    - 'ec2:DescribeSubnets'
+                    - 'ec2:DeleteNetworkInterface'
+                    - 'ec2:AssignPrivateIpAddresses'
+                    - 'ec2:UnassignPrivateIpAddresses'
+                  Resource: '*'
+                - !Ref AWS::NoValue
+              - !If
+                - VerifierPrivateNetwork
+                - Effect: Deny
+                  Action:
+                    - 'ec2:CreateNetworkInterface'
+                    - 'ec2:DescribeNetworkInterfaces'
+                    - 'ec2:DescribeSubnets'
+                    - 'ec2:DeleteNetworkInterface'
+                    - 'ec2:AssignPrivateIpAddresses'
+                    - 'ec2:UnassignPrivateIpAddresses'
+                  Resource: '*'
+                  Condition:
+                    ArnEquals:
+                      'lambda:SourceFunctionArn': !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-membership-check'
+                - !Ref AWS::NoValue
+  PilotVerifierRole:
+    Type: AWS::IAM::Role
+    Condition: DeployPilotVerifierRole
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: VerifyIsolatedPilotMembership
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt VerifierLogs.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref PilotMembershipSecretArn
+              - Effect: Allow
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeSubnets
+                  - ec2:DeleteNetworkInterface
+                  - ec2:AssignPrivateIpAddresses
+                  - ec2:UnassignPrivateIpAddresses
+                Resource: '*'
+              - Effect: Deny
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeSubnets
+                  - ec2:DeleteNetworkInterface
+                  - ec2:AssignPrivateIpAddresses
+                  - ec2:UnassignPrivateIpAddresses
+                Resource: '*'
+                Condition:
+                  ArnEquals:
+                    'lambda:SourceFunctionArn': !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-membership-check'
+  Middleware:
+    Type: AWS::Lambda::Function
+    Condition: DeployFunctions
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Runs the redesigned portal API for authorized pre-release invocations.
+        must:
+          - Require both membership inputs before enabling application sign-in.
+          - Use a pre-release JWT realm.
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-middleware'
+      Runtime: nodejs22.x
+      Handler: staging/preRelease.handler
+      Role: !GetAtt MiddlewareRole.Arn
+      Code: { S3Bucket: !Ref ArtifactBucket, S3Key: !Ref MiddlewareCodeKey }
+      Timeout: 25
+      MemorySize: 256
+      VpcConfig: !If
+        - HasPilotMembership
+        - SubnetIds: [!Ref PilotRuntimeSubnetId]
+          SecurityGroupIds: [!Ref PilotRuntimeSecurityGroupId]
+        - !Ref AWS::NoValue
+      Environment:
+        Variables:
+          FIDUCIA360_MEMBERSHIP_SOURCE: mongodb
+          FIDUCIA360_SESSION_ENVIRONMENT: pre-release
+          MEMBERSHIP_MONGO_SECRET: !If
+            - MembershipConfigured
+            - !If [HasPilotMembership, !Ref PilotMembershipSecretArn, !Ref MembershipMongoSecretArn]
+            - ''
+          CLAIMS_ENGINE_ORGANIZATION_CLIENTS: !Ref ApprovedOrganizationClientMap
+          SESSION_SIGNING_SECRET: !Ref SessionSigningKey
+          SUBMISSION_LIST_ARN: !GetAtt SubmissionList.Arn
+          CLAIMS_ANALYTICS_ARN: !GetAtt Analytics.Arn
+          CONTRACT_TABLE: !Ref ContractRegistry
+          CONTRACT_HISTORY_TABLE: !Ref ContractHistory
+          CLAIMS_BUCKET: !Ref ClaimsBucket
+          TRANSACTION_TABLE: !Ref TransactionIndex
+  Analytics:
+    Type: AWS::Lambda::Function
+    Condition: DeployFunctions
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-analytics'
+      Runtime: nodejs22.x
+      Handler: staging/analyticsHandler.handler
+      Role: !GetAtt AnalyticsRole.Arn
+      Code: { S3Bucket: !Ref ArtifactBucket, S3Key: !Ref MiddlewareCodeKey }
+      Timeout: 18
+      MemorySize: 512
+      Environment:
+        Variables:
+          FIDUCIA360_MEMBERSHIP_SOURCE: !If [MembershipConfigured, mongodb, pending]
+          CLAIMS_ENGINE_ORGANIZATION_CLIENTS: !Ref ApprovedOrganizationClientMap
+          ANALYTICS_CLAIMS_BUCKET: !Ref ClaimsBucket
+          ANALYTICS_TRANSACTION_TABLE: !Ref TransactionIndex
+  SubmissionList:
+    Type: AWS::Lambda::Function
+    Condition: DeployFunctions
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-list'
+      Runtime: java17
+      Handler: com.veritasallies.claims.workflow.SubmissionListHandler
+      Role: !GetAtt ListingRole.Arn
+      Code: { S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ListingCodeKey }
+      Timeout: 15
+      MemorySize: 1024
+      Environment:
+        Variables:
+          CLAIMS_BUCKET: !Ref ClaimsBucket
+          TRANSACTION_INDEX: !Ref TransactionIndex
+  MembershipVerifier:
+    Type: AWS::Lambda::Function
+    Condition: DeployFunctions
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-membership-check'
+      Runtime: nodejs22.x
+      Handler: staging/preReleaseMembershipCheck.handler
+      Role: !If [HasPilotMembership, !GetAtt PilotVerifierRole.Arn, !GetAtt VerifierRole.Arn]
+      Code: { S3Bucket: !Ref ArtifactBucket, S3Key: !Ref MiddlewareCodeKey }
+      Timeout: 30
+      MemorySize: 256
+      VpcConfig: !If
+        - HasPilotMembership
+        - SubnetIds: [!Ref PilotRuntimeSubnetId]
+          SecurityGroupIds: [!Ref PilotRuntimeSecurityGroupId]
+        - !If
+          - VerifierPrivateNetwork
+          - SubnetIds: [!Ref VerifierSubnet]
+            SecurityGroupIds: [!Ref VerifierDatabaseSourceGroupId, !Ref VerifierEndpointClientGroup]
+          - !Ref AWS::NoValue
+      Environment:
+        Variables:
+          MEMBERSHIP_MONGO_SECRET: !If [HasPilotMembership, !Ref PilotMembershipSecretArn, !Ref MembershipMongoSecretArn]
+          CLAIMS_ENGINE_ORGANIZATION_CLIENTS: !Ref ApprovedOrganizationClientMap
+          MEMBERSHIP_SECRETS_ENDPOINT: !If
+            - HasPilotMembership
+            - ''
+            - !If
+              - VerifierPrivateNetwork
+              - !Join ['', ['https://', !Select [1, !Split [':', !Select [0, !GetAtt VerifierSecretsEndpoint.DnsEntries]]]]]
+              - ''
+Outputs:
+  ArtifactBucketName:
+    Description: Private deployment artifact bucket.
+    Value: !Ref ArtifactBucket
+  ClaimsBucketName:
+    Description: Isolated pre-release claim artifact bucket.
+    Value: !Ref ClaimsBucket
+  TransactionIndexName:
+    Description: Isolated pre-release transaction index.
+    Value: !Ref TransactionIndex
+  ContractRegistryName:
+    Description: Isolated pre-release contract registry.
+    Value: !Ref ContractRegistry
+  ContractHistoryName:
+    Description: Isolated pre-release contract audit history.
+    Value: !Ref ContractHistory
+  MiddlewareArn:
+    Condition: DeployFunctions
+    Description: IAM-invoked redesigned pre-release API.
+    Value: !GetAtt Middleware.Arn
+  MembershipVerifierArn:
+    Condition: DeployFunctions
+    Description: IAM-invoked read-only MongoDB and pilot mapping check.
+    Value: !GetAtt MembershipVerifier.Arn

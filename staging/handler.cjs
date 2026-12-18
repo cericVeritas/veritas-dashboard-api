@@ -12,10 +12,10 @@ const { InvalidContract } = require('./contractRegistry.cjs');
 const { claimsIntake } = require('./claimsIntake.cjs');
 const { claimsStorage } = require('./claimsStorage.cjs');
 const { createExpressSessions } = require('./expressSessions.cjs');
+const { organizationClientMap, syntheticSessionUser } = require('./membership.cjs');
 
 const invocation = new LambdaClient();
 const manager = new SecretsManagerClient();
-const directory = new DynamoDBClient();
 const intake = claimsIntake(claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE));
 const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE
   ? dynamoContracts(process.env.CONTRACT_TABLE, process.env.CONTRACT_HISTORY_TABLE) : null;
@@ -49,16 +49,46 @@ function getSigningKey() {
   return signingKey;
 }
 
-const sessions = createExpressSessions({
-  getSigningKey,
-  stagingClients: new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean)),
-  async getUser(email) {
-    const response = await directory.send(new GetItemCommand({
-      TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
-    }), { abortSignal: AbortSignal.timeout(4000) });
-    return response.Item ? JSON.parse(response.Item.record.S) : null;
-  },
-});
+function createSessions() {
+  const source = process.env.FIDUCIA360_MEMBERSHIP_SOURCE ?? 'synthetic';
+  if (source === 'mongodb') {
+    const secret = process.env.MEMBERSHIP_MONGO_SECRET;
+    if (!secret || process.env.SESSION_DIRECTORY_TABLE || process.env.FIXTURE_CLIENT_A || process.env.FIXTURE_CLIENT_B) {
+      throw new Error('Invalid MongoDB portal membership configuration.');
+    }
+    const organizationClients = organizationClientMap(process.env.CLAIMS_ENGINE_ORGANIZATION_CLIENTS);
+    const { mongoMembershipDirectory } = require('./mongoMembership.cjs');
+    const getUser = mongoMembershipDirectory({
+      organizationClients,
+      async loadConnection() {
+        const response = await manager.send(new GetSecretValueCommand({ SecretId: secret }),
+          { abortSignal: AbortSignal.timeout(4000) });
+        return JSON.parse(response.SecretString);
+      },
+    });
+    const realm = process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' ? 'pre-release' : 'production';
+    return createExpressSessions({
+      getUser, getSigningKey, allowedClients: new Set(organizationClients.values()),
+      session: { issuer: 'fiducia360-' + realm, audience: 'fiducia360-' + realm + '-api' },
+    });
+  }
+  if (source !== 'synthetic' || !process.env.SESSION_DIRECTORY_TABLE) {
+    throw new Error('Invalid synthetic portal membership configuration.');
+  }
+  const directory = new DynamoDBClient();
+  const allowedClients = new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean));
+  return createExpressSessions({
+    getSigningKey, allowedClients,
+    async getUser(email) {
+      const response = await directory.send(new GetItemCommand({
+        TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
+      }), { abortSignal: AbortSignal.timeout(4000) });
+      return response.Item ? syntheticSessionUser(JSON.parse(response.Item.record.S), allowedClients) : null;
+    },
+  });
+}
+
+const sessions = createSessions();
 
 async function invokeList(params) {
   const response = await invocation.send(new InvokeCommand({

@@ -60,11 +60,98 @@ versioned staging intake bucket and use the existing claims workflow.
 The transaction index verifies ownership before the API reads submission
 details or returns a two-minute attachment link to a published result.
 
+## Production membership configuration
+
+The redesigned middleware can authenticate against the existing Fiducia360
+MongoDB `users` and `employerGroup` collections. Set
+`FIDUCIA360_MEMBERSHIP_SOURCE=mongodb` and
+`CLAIMS_ENGINE_ORGANIZATION_CLIENTS` on the middleware and analytics functions
+for the production release. The latter is a JSON object that maps each approved
+MongoDB `employerGroup` document `_id` to a distinct claims-engine client ID. The middleware
+requires `MEMBERSHIP_MONGO_SECRET` to reference a Secrets Manager JSON secret
+with `uri` and `database` fields. Use a MongoDB account with read access to
+these collections over TLS and a separate production `SESSION_SIGNING_SECRET`.
+Point the redesigned frontend at this middleware's API endpoint.
+
+The middleware reads organization membership and permissions on every
+authenticated request. An enrolled user in `_users` can read the organization's
+claims, files, and contracts. The user must also be in `_admins` to manage
+rates or upload claims. A session selects one organization, and removing
+membership revokes that session's organization access. The middleware uses
+the configured claims client for every record lookup and write.
+
+The staging stack uses its DynamoDB fixture directory with the same membership
+and permission rules. Its Lambda role and environment use staging resources
+and signing credentials. The production network path, secret access, and
+approved organization mappings must be verified during the production-configured
+pre-release check.
+
+## Isolated pre-release
+
+`fiducia360-pre-release.yaml` provisions an IAM-invoked verification environment
+with dedicated buckets, transaction and contract tables, and a signing key.
+The middleware, membership verifier, analytics, and submission listing
+functions use immutable artifacts in this stack's deployment bucket. The
+pre-release claims store is for synthetic fixtures. Claim intake and outbound
+delivery are disabled, and the stack has no browser-facing endpoint.
+
+The `fiducia360-pre-release` stack in `us-east-1` completed its initial
+deployment on December 17, 2026. Before pilot setup, health returned HTTP `200`,
+sign-in returned HTTP `503`, and the verifier reported `PENDING_CONFIGURATION`.
+The approved pilot is now active. See the [pilot evidence](#isolated-pre-release-pilot-evidence).
+
+Deploy the stack with the artifact keys empty to provision its private
+deployment bucket. Upload the tested middleware ZIP and submission listing
+JAR at the digest-based keys accepted by the template, then update the stack
+with both keys. Invoke the middleware with `GET /health` in an HTTP API v2
+event and invoke the membership verifier with an empty object to check readiness.
+Application sign-in returns HTTP `503` until both membership inputs are set.
+
+`fiducia360-pilot-membership.yaml` provisions the dedicated pilot DocumentDB
+cluster, its private network, and Secrets Manager entries for synthetic users.
+An IAM-only invocation of `seedPilotMembership.cjs` creates the two approved
+employer groups, their operator and reader accounts, and a database-scoped
+read credential. Remove the bootstrap function and its temporary admin secret
+grant after the reader credential has been verified.
+
+For the isolated pilot, set `PilotMembershipSecretArn`, `PilotRuntimeSubnetId`,
+and `PilotRuntimeSecurityGroupId` from the pilot stack outputs. Setting the
+approved map with those parameters runs the middleware and membership verifier
+in the dedicated pilot network using the same read-only credential.
+
+Set `MembershipMongoSecretArn` to the approved read-only Secrets Manager
+reference to allow the private verifier to check TLS and effective database
+privileges. Setting `ApprovedOrganizationClientMap` then enables the
+organization lookup and configures the middleware. Verify the reported
+mapping count against the approved list before testing pilot sessions.
+The verifier returns aggregate counts without changing membership or
+reading claim records.
+
+For Amazon DocumentDB, include the public AWS `global-bundle.pem` at the
+middleware ZIP root when the secret's URI refers to that relative file.
+The verifier needs an approved private path to DocumentDB and access to
+Secrets Manager from that network. Percent-encode reserved characters in
+the URI's username and password before saving the secret.
+
+The optional `VerifierVpcId` and verifier subnet parameters attach the
+membership verifier to a dedicated subnet in the database VPC. The stack
+uses the existing database source-group rule and creates a local-only
+route table, a separate network ACL, and a Secrets Manager interface
+endpoint. It uses the endpoint's own hostname and leaves VPC-wide DNS
+resolution alone. The endpoint policy permits the verifier role to fetch
+the configured secret. A URI parse failure can still report whether the
+TLS handshake reached the DocumentDB endpoint.
+
+On December 17, 2026, the pre-release verifier retrieved its secret through
+the dedicated VPC endpoint and completed a TLS handshake with DocumentDB
+from the isolated subnet.
+
 ## Production readiness checklist
 
 **The redesign release is on hold.** The production JWT hotfix and key rotation
-were completed on December 14, 2026. Express organization permissions passed
-staging verification. The redesign release gates below remain open.
+were completed on December 14, 2026. Express organization permissions passed in
+staging, and the approved mappings passed isolation and rate-permission checks
+in the synthetic pre-release pilot. The release gates below remain open.
 
 ### Staging evidence
 
@@ -100,6 +187,47 @@ staging verification. The redesign release gates below remain open.
   `401`. Four invocation log tails contained zero sensitive-data matches.
   The public login endpoint returned HTTP `400` for an empty request and
   HTTP `204` for the login preflight from the staging app origin.
+- [x] Verified the shared membership rules on the deployed staging ZIP with
+  SHA-256 `313eef376b89a2b705f6d5c5838e2a823b3da987ad2ad941b14a1882a8281ab6`. Both synthetic
+  operators and the reader signed in. Each operator could list its own
+  organization's submissions and contracts. The reader could list A's
+  submissions and contracts. Both cross-organization claim lists returned
+  `403`. Both cross-organization submission details, all seven cross-organization
+  artifact requests, and all four cross-organization contract and history
+  requests returned `404`. Five owned artifacts had download links. The
+  reader's create, edit, and deactivate requests returned `403`, and the
+  contract's rate, revision, and history matched the before values. All 30
+  backend tests and seven middleware tests passed.
+
+### Isolated pre-release pilot evidence
+
+The mappings below were approved and applied in `fiducia360-pre-release` on
+December 17, 2026 ET. The database is `fiducia360_pilot` in a dedicated
+DocumentDB cluster and VPC. The pilot uses synthetic users and claim records.
+
+| Employer group | `employerGroup._id` | Claims-engine `clientId` |
+| --- | --- | --- |
+| Veritas | `68acc0fa9316414331798dcc` | `f360-mxevyqmc-a` |
+| Adroit Solutions LLC | `68acc0269316414331798dc6` | `f360-mxevyqmc-b` |
+
+- [x] The verifier matched both approved groups over verified TLS and confirmed
+  effective read-only privileges on `users` and `employerGroup`. The temporary
+  bootstrap function and its admin secret grant were removed.
+- [x] One synthetic operator and one synthetic reader in each group signed in
+  through the IAM-invoked API. All four saw their own submission. Cross-group
+  sign-ins and routes returned `403`. Requests for a foreign submission or
+  artifact ID through the caller's own group route returned `404`.
+- [x] All four users could access their own 837, 999, and exception report
+  links. Both operators downloaded all three artifacts. The six files matched
+  their expected SHA-256 digests.
+- [x] Operators and readers could see their own contracts. Foreign contract and
+  history requests returned `404`. Both operators changed their own rates and
+  received `404` when attempting a cross-group edit. Both readers received
+  `403` when editing their own contract, and each denied request preserved the
+  rate and revision.
+- [x] All 14 middleware tests passed. The live API and membership stacks were
+  healthy, with the middleware artifact SHA-256
+  `40fb83c8a8564eaeaf836a85881c8a0537d5b5a09c97432a480c6b9cf7e8ada3`.
 
 ### Production JWT hotfix
 
@@ -133,14 +261,15 @@ staging verification. The redesign release gates below remain open.
 
 ### Release blockers
 
-- [ ] **Production identity and API integration.** Connect the complete production
-  API to the production membership source. The staging directory contains
-  synthetic users. The reviewed legacy Express login still resolves a requested
-  organization without a membership-filtered lookup on that branch of the login
-  handler. Require server-side organization checks for sign-in, claims, artifacts,
-  contracts, and rate changes. Verify the production API origin, pilot tenant
-  mappings, and the two-organization and reader checks in a production-configured
-  pre-release environment.
+- [ ] **Production identity, mappings, and API routing.** The private verifier
+  confirmed TLS and read-only access to the production `veritas.users` and
+  `veritas.employerGroup` collections. Both approved synthetic pilot groups
+  were absent from the production membership source when checked. Confirm the
+  employer-group IDs, claims-engine client IDs, and accounts approved for a
+  production pilot. Configure the candidate API and frontend origin, then
+  repeat sign-in, two-organization isolation, and read-only rate checks on that
+  candidate. The legacy Express branch for explicitly requested organizations
+  still needs membership validation wherever it remains reachable.
   [Reviewed Express login](https://github.com/cericVeritas/veritas-dashboard-api/blob/52ec95c23177b6322df785026416703ebb913bdd/controllers/SecurityController.js#L112)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
@@ -163,8 +292,8 @@ staging verification. The redesign release gates below remain open.
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
   Retrieve and verify the release bundle, capture the deployed transaction
-  stack template and configuration, pin API and claims workflow versions, and
-  rehearse restoring the full release in staging.
+  stack template and configuration, and pin the exact frontend, API, and claims
+  workflow versions. Rehearse restoring the full release in staging.
 
 ### Deployment
 

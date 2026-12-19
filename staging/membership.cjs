@@ -69,8 +69,13 @@ function syntheticSessionUser(record, clients) {
   }
   // Preview fixtures created before feature roles still represent full-feature test users.
   const roles = record.roles ?? (organizations.length ? ['user', ...Object.values(FEATURE_ROLES)] : []);
-  return resolveSessionUser({ ...record, roles, _id: record.id, password: record.passwordHash, username: record.name },
+  const user = resolveSessionUser({ ...record, roles, _id: record.id, password: record.passwordHash, username: record.name },
     organizations, id => mapping.get(id));
+  if (!user) return null;
+  return { ...user, memberships: user.memberships.map(member => {
+    const scopedRoles = memberships.find(entry => entry.active && objectId(entry.organizationId) === member.organizationId)?.roles;
+    return Array.isArray(scopedRoles) ? { ...member, roles: scopedRoles } : member;
+  }) };
 }
 
 module.exports = { CLIENT_ID, EMPLOYER_GROUP_COLLECTION, objectId, organizationClientMap, resolveSessionUser, syntheticSessionUser };

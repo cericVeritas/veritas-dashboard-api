@@ -18,7 +18,8 @@ Run `npm ci --omit=dev --prefix staging`. Package the top-level `.cjs` files in
 `staging/`, `staging/node_modules/`, `services/claimsSubmissions.cjs`,
 `services/verifyPassword.cjs`, and `services/featureRoles.cjs` at those relative
 paths in the Lambda ZIP.
-The Lambda Node.js runtime provides the AWS SDK. Deploy
+The package bundles the SES client and S3 presigner. The Lambda Node.js runtime
+provides the other AWS SDK clients. Deploy
 `fiducia360-preview.yaml` with an immutable CodeKey, the
 `SubmissionListFunctionArn` output from the staging transaction stack, and
 the staging claims engine's OpenSearch URL and read-only secret ARN.
@@ -61,18 +62,21 @@ versioned staging intake bucket and use the existing claims workflow.
 The transaction index verifies ownership before the API reads submission
 details or returns a two-minute attachment link to a published result.
 
-## Production membership configuration
+## Group-scoped pre-release membership
 
-The redesigned middleware can authenticate against the existing Fiducia360
-MongoDB `users` and `employerGroup` collections. Set
-`FIDUCIA360_MEMBERSHIP_SOURCE=mongodb` and
-`CLAIMS_ENGINE_ORGANIZATION_CLIENTS` on the middleware and analytics functions
-for the production release. The latter is a JSON object that maps each approved
-MongoDB `employerGroup` document `_id` to a distinct claims-engine client ID. The middleware
-requires `MEMBERSHIP_MONGO_SECRET` to reference a Secrets Manager JSON secret
-with `uri` and `database` fields. Use a MongoDB account with read access to
-these collections over TLS and a separate production `SESSION_SIGNING_SECRET`.
-Point the redesigned frontend at this middleware's API endpoint.
+Production account ownership follows `veritas.users.accountId[]`,
+`veritas.accounts._id`, and `veritas.employerGroup.accountId`. The selected
+account will scope access to claims, files, settings, contracts, analytics,
+and TPA administration. Account-scoped membership, Employer Group
+management, and team administration remain production release work.
+[Production pilot proposal before the account workspace staging tests](production-pilot-proposal.md)
+
+The existing isolated pilot uses `FIDUCIA360_MEMBERSHIP_SOURCE=mongodb` on
+middleware and `CLAIMS_ENGINE_ORGANIZATION_CLIENTS` on middleware and
+Analytics. That map binds synthetic `employerGroup._id` values to distinct
+claims-engine client IDs. `MEMBERSHIP_MONGO_SECRET` references the isolated
+Secrets Manager JSON secret with `uri` and `database` fields. The pilot uses
+read-only MongoDB access over TLS and its own `SESSION_SIGNING_SECRET`.
 
 Authentication issues an application session with or without an organization.
 Selecting an unavailable group leaves the session without an active group.
@@ -89,11 +93,11 @@ membership in the active group's `_users` array. Managing rates or uploading
 claims also requires `_admins` membership. Dashboard totals and full Analytics
 rankings have their own API routes and permissions.
 
-The staging stack uses its DynamoDB fixture directory with the same membership
-and permission rules. Its Lambda role and environment use staging resources
-and signing credentials. The production network path, secret access, and
-approved organization mappings must be verified during the production-configured
-pre-release check.
+The staging stack uses synthetic account memberships in its DynamoDB directory.
+The switcher and Employer Groups workspace use the active account from the
+staging session. The Mongo-backed pre-release build still uses group-scoped
+membership. Verify the production network path, authorized account memberships,
+and claims-engine partition ownership on the account-aware candidate.
 
 ## Isolated pre-release
 
@@ -162,9 +166,11 @@ from the isolated subnet.
 ## Production readiness checklist
 
 **The redesign release is on hold.** The production JWT hotfix and key rotation
-were completed on December 14, 2026. On December 18, 2026 ET, hosted
-pre-release sign-in, Contract Portal access, and tenant and rate permissions
-passed with synthetic users. The production release blockers below remain open.
+were completed on December 14, 2026. Hosted pre-release sign-in and Contract
+Portal permissions passed with synthetic users on December 18 ET. Account
+switching, analyst invitations, and Employer Groups linking passed in staging
+on December 19 ET. The [release blockers](#release-blockers) track the work
+required on the production-configured candidate.
 
 ### Staging evidence
 
@@ -211,6 +217,37 @@ passed with synthetic users. The production release blockers below remain open.
   reader's create, edit, and deactivate requests returned `403`, and the
   contract's rate, revision, and history matched the before values. All 30
   backend tests and seven middleware tests passed.
+
+#### Account workspace staging evidence
+
+- [x] **Account switching.** A synthetic analyst authorized in A and B switched
+  from A to B and back through the live staging API. Each selection applied
+  that account's page roles and permissions. Switching to an unassigned
+  account was denied. Revoking B invalidated the B session while A access
+  continued. Separate synthetic 837 submissions and contracts confirmed
+  account-scoped lists and downloads.
+- [x] **Analyst invitation email.** A TPA admin sent a signup link through the
+  Amazon SES mailbox simulator using `invitations@staging-mail.fiducia360.io`.
+  The analyst redeemed the emailed link and received one active read-only
+  membership in the inviting account. Redemption with a different email or
+  account and reuse of the link were denied. The API rejected access to the
+  other account and analyst write attempts. Verified DKIM and the return path,
+  and confirmed the send receipt and redemption record. The staging SES account
+  remains in the sandbox. [Staging invitation signup route](https://staging.d14ehiegu4hr4c.amplifyapp.com/accept-invitation)
+- [x] **Employer Groups claim and document linking.** In staging Chrome,
+  Account A created a group with 10 covered lives, linked an individual claim
+  from its synthetic 837, and opened the submission results. A uploaded, linked,
+  and downloaded a synthetic document. Its SHA-256 matched the upload. Account B
+  saw its own linked records. The staging API returned HTTP `403` for direct
+  reads and download requests targeting A's group and HTTP `404` for attempts
+  to link A's claim or document to B's group. The staging API let a read-only
+  synthetic user view linked records and denied link writes.
+  [Staging Employer Groups](https://staging.d14ehiegu4hr4c.amplifyapp.com/organizations)
+- [x] **Staging release evidence.** All 63 backend and 31 frontend tests passed.
+  Amplify staging job 26 deployed revision `group-linking-81e9b4961bfa3ca1`.
+  The Employer Groups direct link returned HTTP `200`, and the document-upload
+  preflight returned HTTP `204`. The deployed staging middleware ZIP used
+  SHA-256 `b7aa10cc404a82d40a3953a38d6a0aed503b55cc0337f41ef9d636bf376ccb00`.
 
 ### Isolated pre-release pilot evidence
 
@@ -282,6 +319,10 @@ an unaffiliated synthetic user. [Hosted Contract Portal](https://iw7jvp5gk5.exec
 | React build ZIP | `41c9d8ed69514e87c9b69c2836ab30384c02da7077cc95852d2b88cf9336d921` |
 | Hosted frontend Lambda ZIP | `46a89f6b4d0402ff5f3c5899704ee9068cb63071c6702c1374aa95d8b194e118` |
 
+These checks cover the deployed group-scoped sessions. The local reference
+records for Veritas and Adroit both point to Connexure's account. The
+production account isolation gate requires two distinct TPA accounts.
+
 ### Production JWT hotfix
 
 - [x] Verified the previous production API at `92c4191`. Its retained service
@@ -314,15 +355,26 @@ an unaffiliated synthetic user. [Hosted Contract Portal](https://iw7jvp5gk5.exec
 
 ### Release blockers
 
-- [ ] **Production identity, mappings, and API routing.** The private verifier
-  confirmed TLS and read-only access to the production `veritas.users` and
-  `veritas.employerGroup` collections. Both approved synthetic pilot groups
-  were absent from the production membership source when checked. Confirm the
-  employer-group IDs, claims-engine client IDs, and accounts approved for a
-  production pilot. Confirm their stored page roles. Configure the candidate
-  API and frontend origin, then repeat sign-in with and without an
-  organization, direct-link and role checks, claims and file isolation, and
-  contract permissions on the exact production-configured release candidate.
+- [ ] **Production account membership and API routing.** The private verifier
+  confirmed TLS and read-only access to production `veritas.users` and
+  `veritas.employerGroup`. Connect the account-aware session and switcher to
+  the production `veritas.accounts` catalogue and `users.accountId[]` grants.
+  Verify two distinct approved TPA account IDs, current memberships and page
+  roles including `employer-group`, and the production claims-engine registry
+  and client assignments. Verify the API origin, session scope, and isolation
+  for claims, files, settings, contracts, and Analytics on the exact
+  production-configured candidate.
+- [ ] **Production Employer Groups and team data.** Connect group, lives, team
+  membership, and role changes to account-scoped production storage and write
+  permissions. Verify ownership for existing employer groups, indexed claims,
+  and private documents before carrying their links into the pilot. Recheck
+  group-level reads, link writes, and document downloads across two approved
+  accounts with administrator and read-only users.
+- [ ] **Production invitation email and onboarding.** Configure the approved
+  production sender and signup origin. Verify delivery to an approved pilot
+  inbox, then redeem the emailed link on the production-configured candidate.
+  Check expiry, single-use redemption, and the invited account and role grant.
+  The staging result covers simulated delivery.
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -335,8 +387,9 @@ an unaffiliated synthetic user. [Hosted Contract Portal](https://iw7jvp5gk5.exec
   partial service-date overlap outcomes before enabling those rules for
   customer claims. [837 intake conversion](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/WorkflowStages.java#L138) ·
   [Pricing claim defaults](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/x12/Claim837.java#L81)
-- [ ] **837 upload routing.** Some redesigned pages still mount the legacy
-  drag-and-drop handler and can send files to `/api/file/upload`. Route 837s
+- [ ] **837 upload routing.** Some redesigned pages, including Employer Groups,
+  still mount the legacy drag-and-drop handler for users with upload access and
+  can send files to `/api/file/upload`. Route 837s
   through the claims workspace and verify the existing client-specific CSV and
   flat-file paths. The hosted pilot has intake and outbound delivery disabled.
   Repeat end-to-end upload and delivery checks on the production-configured
@@ -345,16 +398,17 @@ an unaffiliated synthetic user. [Hosted Contract Portal](https://iw7jvp5gk5.exec
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
-  Capture the hosted pilot changes in committed source and build from pinned
-  frontend, API, and claims workflow revisions. Verify the production routing
-  and direct links. Retrieve and verify the production rollback bundle, record
-  the deployed transaction stack and configuration, and rehearse restoring
-  the full release in staging.
+  Build the candidate from the verified frontend and API redesign commits and
+  a pinned claims workflow revision. Record the exact release artifacts and
+  configuration.
+  Verify the production routing and direct links. Retrieve and verify the
+  production rollback bundle, record the deployed transaction stack and
+  configuration, and rehearse restoring the full release in staging.
 
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot
-  organizations, release owner, and rollback owner.
+  accounts, release owner, and rollback owner.
 - [ ] Record frontend, middleware, and Java SHAs, artifact checksums, deployed
   versions, and configuration versions. Verify authentication and database
   log redaction in the exact assembled release and rollback artifacts. Confirm
@@ -364,14 +418,20 @@ an unaffiliated synthetic user. [Hosted Contract Portal](https://iw7jvp5gk5.exec
   throttling, and delayed delivery. Agree on operational thresholds.
 - [ ] After release approval, deploy the backend first, verify existing clients,
   and deploy the production-configured frontend to Amplify `dev`. Enable the
-  redesigned workflow for the approved pilot organizations first.
+  redesigned workflow for the approved pilot accounts first.
 
 ### Verification
 
 - [ ] Confirm the served revision, production API origin, login redirects, and
-  HTTP 200 for all six redesigned direct links. Verify default Contract Portal
-  page access for an unaffiliated user and tenant data and rate permissions
-  with two organizations and a read-only account.
+  HTTP 200 for all redesigned direct links, including Employer Groups and
+  invitation signup. Verify default Contract Portal page access for a user
+  without an account. Recheck account switching, page roles, scope, and rate
+  permissions across two distinct approved accounts with an administrator
+  and a read-only user.
+- [ ] Send and redeem an invitation using the approved pilot mail path. Link an
+  indexed claim and upload, link, and download a private document in Employer
+  Groups. Verify that the second account's read, link, and download requests
+  are denied.
 - [ ] Run synthetic Professional and Institutional 837s. Check pricing-source
   selection, fallback, contract precedence, audit and decommissioning outcomes,
   HCP reconciliation, existing HCP passthrough, 999 validation, and claim holds.
@@ -385,8 +445,8 @@ an unaffiliated synthetic user. [Hosted Contract Portal](https://iw7jvp5gk5.exec
   or operational threshold failure.
 - [ ] Restore the verified Amplify bundle and the recorded API and workflow
   versions. Keep the current signing key and use a build with both log fixes.
-  Preserve in-flight executions, archived originals, holds, and delivery
-  receipts.
+  Preserve in-flight executions, archived originals, holds, delivery receipts,
+  account memberships, invitation records, and employer-group links and documents.
 - [ ] Reconcile by submission ID and S3 object version before replay. Confirm
   which outputs recipients received and rerun the previous-release smoke checks
   before reopening intake.

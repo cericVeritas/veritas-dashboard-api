@@ -1,0 +1,141 @@
+# Fiducia360 production pilot proposal
+
+**Approval pending · December 19, 2026 ET**
+
+This proposal records the account model and routing review that preceded the
+account workspace staging tests. Current staging results and release gates
+are tracked in the [production readiness checklist](README.md#production-readiness-checklist).
+
+The TPA account owns access to claims, files, settings, contracts, and analytics.
+An employer group represents a client employer within that TPA's account and
+contains its lives, documents, and claims. The pilot depends on restoring
+Employer Group administration and proving isolation between two distinct
+accounts.
+
+## Production code reference
+
+| Area | What the legacy code does |
+| --- | --- |
+| Account and switcher | `AccountModel` stores account settings, including markup. `UserModel.accountId` is an array of account references. The layout loads those accounts and passes the selected account into employer-group and invite requests. |
+| Employer groups | The Employer Group page opens `/organizations`, lists records for the selected account, and creates and edits groups. The legacy API stores each group in `veritas.employerGroup` with an `accountId`. The create form writes its count to `teamMemberCount`. Present that business field as **Lives** and keep it separate from the count of signed-in analysts. |
+| Team and invites | The Employer Group page has Employer Groups and Invites views. The separate `/team` page shows a roster and group invites using `user.organization._id`. The invitation flow emails a signup link and records the intended role and `accountId` array. |
+| Claims and documents | Legacy file records can carry `accountIdSelected`, while claim records reference an `organization`. The account and group relationships need to be verified when connecting legacy records to the claims engine. |
+
+[Legacy frontend Employers page](https://github.com/cericVeritas/veritas-dashboard/blob/765e26ae88341e2cffd7aadfa67290b01b89c9b1/src/pages/Organizations.js) ·
+[Legacy Account model](https://github.com/cericVeritas/veritas-dashboard-api/blob/92c41910248546b48b7fd95d56eb0d4de608b71f/models/AccountModel.js) ·
+[Legacy employer-group model](https://github.com/cericVeritas/veritas-dashboard-api/blob/92c41910248546b48b7fd95d56eb0d4de608b71f/models/OrganizationModel.js) ·
+[Legacy invitation controller](https://github.com/cericVeritas/veritas-dashboard-api/blob/92c41910248546b48b7fd95d56eb0d4de608b71f/controllers/InviteController.js)
+
+Before the account workspace staging changes, the redesigned React checkout
+kept `/organizations` behind a global `superadmin` check. Its Lambda returned
+an empty list for `GET /api/account/all`, and the MongoDB membership lookup
+used `employerGroup._users` and `_admins` without resolving account memberships. The account switcher,
+group administration, and team permissions need account-scoped API support
+before the pilot. The legacy invitation and group CRUD handlers also need
+account authorization review before reuse.
+
+## Account and claims-engine mapping
+
+The local sample links both known employer groups to the same account.
+
+| Local sample group | `employerGroup._id` | Owning local account | Verified synthetic staging client |
+| --- | --- | --- | --- |
+| Veritas | `68acc0fa9316414331798dcc` | Connexure, `697e2a0a53cbd36f53fbf64e` | `f360-mxevyqmc-a` |
+| Adroit Solutions LLC | `68acc0269316414331798dc6` | Connexure, `697e2a0a53cbd36f53fbf64e` | `f360-mxevyqmc-b` |
+
+The two staging clients have separate `config/clients/<clientId>.json`
+entries. The hosted pre-release tests validated the current group-scoped
+candidate. A production isolation test needs two distinct TPA accounts.
+
+The December 18 read-only production check verified TLS and read access to
+`veritas.users` and `veritas.employerGroup`. It returned zero matches for
+the two sample group IDs and searched group names. Production account IDs,
+account memberships, and page grants are unverified. The claims-engine and
+transaction stacks and the claims state machine identified in AWS account
+`788082721267` in `us-east-1` serve staging. The production claims-engine
+registry still needs confirmation.
+
+Before approval, identify two real `accounts._id` values. For each, verify its
+authorized `users.accountId[]` memberships, its employer groups, and its
+claims-engine client partition or partitions. Each partition must resolve
+to a single account. Middleware, submission listing, contracts, and Analytics
+must use the same ownership mapping. Store or resolve the employer-group ID
+as a dimension within the owning account for documents, claims, and filters.
+The Analytics group value read from the 837 subscriber segment needs a verified
+association before using it to link a claim to an employer-group record.
+
+## Employer Group workspace and access
+
+- **Employer Groups** displays employer name and lives for the active
+  account. An authorized account administrator can create and manage groups.
+  A group detail page shows its documents and claims within that account.
+- **Team Members** displays the active account's team and pending invites.
+  An authorized account administrator can invite analysts by email and manage
+  their access and assigned roles for that account. Acceptance verifies the
+  invitee and grants the server-recorded account and roles. An invite to an
+  existing user adds the authorized membership to that user's profile.
+- **Account switcher** lists accounts returned by the authenticated API.
+  Use the configured default when the user still has access. On every scoped
+  request, validate the active account and current membership on the server.
+  Switching accounts refreshes records and effective permissions before
+  rendering the next account's views.
+- **Page roles** retain `dashboard`, `audit-and-reprice`, `map-view`,
+  `analytics`, `contract-portal`, `data-feed`, and `settings`. Add a
+  proposed `employer-group` page role. Account administration authority
+  governs create, invite, membership, and role changes within the active
+  account. Verify the member's role and admin grants for each account,
+  including users who administer one account and read another.
+- **Sign-in without an account** still issues a session and grants default
+  Contract Portal page access. Account records and write actions require
+  an active, authorized account.
+
+In the stated onboarding example, DBA is the TPA account. User A is its
+onboarded administrator. User A accepts the emailed signup invite, signs
+in to DBA, creates Adroit Solutions LLC with 10 lives, and invites analysts
+into DBA. Each analyst receives the account access and roles recorded in
+the approved invitation.
+
+## Routing and runtime configuration
+
+On December 18, production-facing Amplify branch `dev` in app
+`d14ehiegu4hr4c` was serving job `5`. The frontend referenced
+`https://veritasallies.net`, and the production HTTPS listener on
+`WebALB` forwarded `/api/*` to the healthy legacy `Node` target on
+port `4444`. Production direct links for `/contract` and
+`/claims/submissions` followed redirects and ended at HTTP `404`.
+
+Use a separate pilot HTTPS origin with an SPA fallback for page routes
+and same-origin `/api/*` routing to the account-aware pilot middleware.
+Send sign-in, token verification, account switching, Employer Group,
+team, and claims or contract requests to a compatible API session realm.
+Keep the production Amplify and ALB routes in service during verification.
+The [hosted pre-release deployment](https://iw7jvp5gk5.execute-api.us-east-1.amazonaws.com/contract)
+proved the separate-origin hosting pattern. The account-aware candidate
+needs new verification.
+
+Use frontend `26ac0a487b7dc6046fa889e8dfddbca0dff568ca` and API
+`623c646fad649fd8e8109cc7d254ccf6347fb018` as the redesign baselines.
+Pin new release revisions after the account work is complete. Confirm
+private access to `veritas.accounts`, `veritas.users`, and
+`veritas.employerGroup` with the approved read-only credential for
+preflight checks. Provision any write access for invitations, membership
+administration, and group changes under separate approval.
+
+## Approval and verification
+
+Confirm the two production pilot accounts, the claims-engine registry and
+client assignments, the named administrators and analysts, and the pilot
+hostname. For the first rollout, verify sign-in and account-scoped reads
+before opening customer intake, delivery, or rate writes.
+
+In staging, verify onboarding with a synthetic admin and analyst, creating
+an employer group with 10 lives, accepting an invite, changing a member's
+account permissions, and grouping documents and claims under the correct
+employer. Confirm an account administrator can manage their own account
+and a reader can view only authorized data. Switch between two accounts
+with different permissions and verify that foreign group, team, claims,
+file, contract, and Analytics requests are denied. Verify default Contract
+Portal access for a user without an account.
+
+The [production readiness checklist](README.md#release-blockers) tracks the
+remaining release gates.

@@ -31,6 +31,12 @@ Parameters:
   AmplifyOrigin:
     Type: String
     Default: https://staging.d14ehiegu4hr4c.amplifyapp.com
+  InvitationMailDomain:
+    Type: String
+    Default: ''
+    AllowedPattern: '|[a-z0-9]+([.-][a-z0-9]+)+'
+Conditions:
+  InvitationEmailEnabled: !Not [!Equals [!Ref InvitationMailDomain, '']]
 Resources:
   IdentityA:
     Type: AWS::SecretsManager::Secret
@@ -79,6 +85,24 @@ Resources:
       KeySchema:
         - AttributeName: email
           KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+  AccountWorkspace:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: accountId
+          AttributeType: S
+        - AttributeName: recordKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: accountId
+          KeyType: HASH
+        - AttributeName: recordKey
+          KeyType: RANGE
       SSESpecification:
         SSEEnabled: true
   MiddlewareLogs:
@@ -140,6 +164,19 @@ Resources:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
       Policies:
+        - !If
+          - InvitationEmailEnabled
+          - PolicyName: StagingInvitationEmail
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: ses:SendEmail
+                  Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${InvitationMailDomain}'
+                  Condition:
+                    StringEquals:
+                      'ses:FromAddress': !Sub 'invitations@${InvitationMailDomain}'
+          - !Ref 'AWS::NoValue'
         - PolicyName: StagingSubmissions
           PolicyDocument:
             Version: '2012-10-17'
@@ -151,8 +188,11 @@ Resources:
                 Action: secretsmanager:GetSecretValue
                 Resource: [!Ref SessionSigningKey, !Ref PricingSearchSecretArn]
               - Effect: Allow
-                Action: dynamodb:GetItem
+                Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:PutItem]
                 Resource: !GetAtt SessionDirectory.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem]
+                Resource: !GetAtt AccountWorkspace.Arn
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource: [!Ref ListingArn, !GetAtt Analytics.Arn]
@@ -163,13 +203,15 @@ Resources:
                 Action: [dynamodb:Query, dynamodb:PutItem]
                 Resource: !GetAtt ContractHistory.Arn
               - Effect: Allow
-                Action: dynamodb:GetItem
+                Action: [dynamodb:GetItem, dynamodb:Query]
                 Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AnalyticsTransactionTable}'
               - Effect: Allow
                 Action: [s3:PutObject, s3:GetObject]
                 Resource:
                   - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/intake/${FixtureClientA}/*'
                   - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/intake/${FixtureClientB}/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/portal-documents/${FixtureClientA}/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${AnalyticsClaimsBucket}/portal-documents/${FixtureClientB}/*'
               - Effect: Allow
                 Action: s3:GetObject
                 Resource:
@@ -276,6 +318,9 @@ Resources:
         Variables:
           SESSION_SIGNING_SECRET: !Ref SessionSigningKey
           SESSION_DIRECTORY_TABLE: !Ref SessionDirectory
+          ACCOUNT_WORKSPACE_TABLE: !Ref AccountWorkspace
+          INVITATION_MAIL_FROM: !If [InvitationEmailEnabled, !Sub 'invitations@${InvitationMailDomain}', '']
+          INVITATION_PORTAL_ORIGIN: !Ref AmplifyOrigin
           SUBMISSION_LIST_ARN: !Ref ListingArn
           CLAIMS_ANALYTICS_ARN: !GetAtt Analytics.Arn
           CONTRACT_TABLE: !Ref ContractRegistry

@@ -6,6 +6,7 @@ const FEATURE_ROLES = Object.freeze({
   contractPortal: 'contract-portal',
   dataFeed: 'data-feed',
   settings: 'settings',
+  employerGroup: 'employer-group',
 });
 
 function featureAccess(roles, ...required) {

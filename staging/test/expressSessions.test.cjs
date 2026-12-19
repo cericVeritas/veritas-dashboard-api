@@ -11,7 +11,7 @@ const email = 'operator-a@example.invalid';
 const password = randomBytes(20).toString('hex');
 const passwordHash = bcrypt.hashSync(password, 4);
 
-function fixture(getSigningKey) {
+function fixture(getSigningKey, enableAccounts = false) {
   const key = randomBytes(32);
   const membership = { active: true, organizationId: orgA, organizationName: 'Org A', role: 'operator', clientId: 'fixture-a' };
   const record = {
@@ -22,6 +22,7 @@ function fixture(getSigningKey) {
     getSigningKey: getSigningKey ?? (async () => key),
     getUser: async address => address === email ? record : null,
     allowedClients: new Set(['fixture-a', 'fixture-b']),
+    enableAccounts,
   });
   const request = async (path, body, token) => {
     const response = await sessions.handle({
@@ -34,6 +35,39 @@ function fixture(getSigningKey) {
   };
   return { membership, record, request, key, authenticate: sessions.authenticate };
 }
+
+test('account switching authorizes the target membership and re-evaluates its roles', async () => {
+  const { record, request, authenticate } = fixture(undefined, true);
+  record.roles.push('employer-group');
+  const signedIn = await request('/api/login', { email, password });
+  assert.equal(signedIn.data.user.permissions.manageAccount, true);
+  assert.deepEqual(signedIn.data.user.accountId, [orgA]);
+  assert.equal((await request('/api/session/account', { accountId: orgB }, signedIn.data.token)).status, 403);
+  const reader = { active: true, organizationId: orgB, organizationName: 'Org B', role: 'reader',
+    clientId: 'fixture-b', roles: ['dashboard', 'employer-group'] };
+  record.memberships.push(reader);
+  const switched = await request('/api/session/account', { accountId: orgB }, signedIn.data.token);
+  assert.equal(switched.status, 200);
+  assert.equal(switched.data.user.organization._id, orgB);
+  assert.equal(switched.data.user.permissions.manageAccount, false);
+  assert.equal(switched.data.user.permissions.manageContracts, false);
+  assert.deepEqual(switched.data.user.roles, reader.roles);
+  assert.equal((await authenticate('Bearer ' + signedIn.data.token)).organizationId, orgA);
+  reader.active = false;
+  assert.equal(await authenticate('Bearer ' + switched.data.token), null);
+});
+
+test('account workspace keeps assigned page roles and the default Contract Portal grant for an unscoped session', async () => {
+  const { record, request } = fixture(undefined, true);
+  record.memberships = [];
+  record.roles = ['map-view'];
+  const signIn = await request('/api/login', { email, password });
+  assert.equal(signIn.status, 200);
+  assert.equal(signIn.data.user.organization, null);
+  assert.deepEqual(signIn.data.user.accounts, []);
+  assert.deepEqual(signIn.data.user.roles, ['map-view', 'contract-portal']);
+  assert.equal(signIn.data.user.permissions.manageAccount, false);
+});
 
 test('Express sign-in issues a staging JWT and returns only the active organization and its permissions', async () => {
   const { request } = fixture();

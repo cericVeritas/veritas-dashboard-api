@@ -10,7 +10,7 @@ const SESSION = { issuer: 'fiducia360-staging', audience: 'fiducia360-staging-ap
 // Keep unknown accounts on the same password verification path.
 const UNKNOWN_ACCOUNT_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
-function principal(record, organizationId, allowedClients) {
+function principal(record, organizationId, allowedClients, enableAccounts) {
   if (!record?.active || !OBJECT_ID.test(record.id)) return null;
   const existingMemberships = Array.isArray(record.memberships) ? record.memberships : [];
   const memberships = existingMemberships.filter(membership =>
@@ -20,23 +20,35 @@ function principal(record, organizationId, allowedClients) {
     ? memberships[0]
     : memberships.find(candidate => candidate.organizationId === organizationId);
 
+  if (enableAccounts && organizationId && !membership) return null;
   const canWrite = membership?.role === 'operator';
-  const roles = sessionFeatureRoles(record.roles, Boolean(membership));
+  const scopedRoles = enableAccounts ? membership?.roles : undefined;
+  const roles = sessionFeatureRoles(scopedRoles ?? record.roles, Boolean(membership));
+  const accounts = memberships.map(entry => ({ _id: entry.organizationId, name: entry.organizationName }));
   return {
     id: record.id, organizationId: membership?.organizationId ?? null, clientId: membership?.clientId ?? null, canWrite,
     user: {
       _id: record.id, username: record.name, firstname: record.firstname, lastname: record.lastname,
-      roles, accountId: [],
+      roles, accountId: enableAccounts ? accounts.map(account => account._id) : [],
+      ...(enableAccounts ? { accounts } : {}),
       organization: membership ? { _id: membership.organizationId, name: membership.organizationName } : null,
       permissions: {
         manageContracts: canWrite && featureAccess(roles, FEATURE_ROLES.contractPortal),
         submitClaims: canWrite && featureAccess(roles, FEATURE_ROLES.auditAndReprice),
+        ...(enableAccounts ? { manageAccount: canWrite && featureAccess(roles, FEATURE_ROLES.employerGroup) } : {}),
       },
     },
   };
 }
 
-function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION }) {
+function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION, enableAccounts = false }) {
+  async function sessionResponse(identifier, member) {
+    const key = await getSigningKey();
+    const token = jwt.sign({ email: identifier, org: member.organizationId }, key, {
+      ...session, subject: member.id, algorithm: 'HS256', expiresIn: '45m',
+    });
+    return { token, user: member.user };
+  }
   async function authenticate(authorization) {
     const bearer = /^Bearer ([\w.-]{1,2048})$/i.exec(authorization ?? '');
     if (!bearer) return null;
@@ -49,8 +61,9 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     }
     if (!OBJECT_ID.test(claims?.sub) || (claims.org !== null && !OBJECT_ID.test(claims.org)) ||
         typeof claims.email !== 'string') return null;
-    const member = principal(await getUser(claims.email, claims.sub), claims.org, allowedClients);
-    return member?.id === claims.sub ? member : null;
+    const record = await getUser(claims.email, claims.sub);
+    const member = principal(record, claims.org, allowedClients, enableAccounts);
+    return member?.id === claims.sub ? { ...member, identifier: claims.email } : null;
   }
 
   const app = express();
@@ -82,19 +95,31 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     if (!valid || !record?.active) return res.status(401).json({ error: 'Invalid sign-in.' });
     const selection = org == null || org === '' ? undefined
       : typeof org === 'string' && OBJECT_ID.test(org) ? org.toLowerCase() : null;
-    const member = principal(record, selection, allowedClients);
+    const member = principal(record, selection, allowedClients, enableAccounts);
     if (!member) return res.status(401).json({ error: 'Invalid sign-in.' });
-
-    const key = await getSigningKey();
-    const token = jwt.sign({ email: identifier, org: member.organizationId }, key, {
-      ...session, subject: member.id, algorithm: 'HS256', expiresIn: '45m',
-    });
-    return res.json({ token, user: member.user });
+    return res.json(await sessionResponse(identifier, member));
   });
   app.post('/api/verifyToken', async (req, res) => {
     const member = await authenticate(req.get('Authorization'));
     if (!member) return res.status(401).json({ error: 'Sign in to continue.' });
     return res.json({ user: member.user });
+  });
+  if (enableAccounts) app.post('/api/session/account', async (req, res) => {
+    const subject = await authenticate(req.get('Authorization'));
+    if (!subject) return res.status(401).json({ error: 'Sign in to continue.' });
+    let accountId;
+    try {
+      if (!req.is('application/json') || !Buffer.isBuffer(req.body) || req.body.length > 256) throw new Error();
+      ({ accountId } = JSON.parse(req.body.toString('utf8')));
+    } catch {
+      return res.status(400).json({ error: 'Select an account.' });
+    }
+    const selected = subject.user.accounts.find(account => account._id === accountId);
+    if (!selected) return res.status(403).json({ error: 'This account is unavailable.' });
+    const record = await getUser(subject.identifier, subject.id);
+    const member = principal(record, selected._id, allowedClients, enableAccounts);
+    if (member?.id !== subject.id) return res.status(403).json({ error: 'This account is unavailable.' });
+    return res.json(await sessionResponse(subject.identifier, member));
   });
   app.use((_error, _req, res, _next) => {
     console.error('Fiducia360 staging session request failed');

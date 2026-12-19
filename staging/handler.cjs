@@ -16,8 +16,25 @@ const { organizationClientMap, syntheticSessionUser } = require('./membership.cj
 const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs');
 
 const invocation = new LambdaClient();
+const directory = new DynamoDBClient();
+const storage = claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE);
+const workspace = process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'mongodb' && process.env.ACCOUNT_WORKSPACE_TABLE
+  ? require('./accountWorkspace.cjs').createAccountWorkspace({ directory,
+    directoryTable: process.env.SESSION_DIRECTORY_TABLE, workspaceTable: process.env.ACCOUNT_WORKSPACE_TABLE,
+    sendInvitation: configuredInvitationSender(), assets: storage }) : null;
+function configuredInvitationSender() {
+  if (!process.env.INVITATION_MAIL_FROM) return undefined;
+  const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
+  const { createAnalystInvitationEmail } = require('./analystInvitationEmail.cjs');
+  const mail = new SESv2Client({ maxAttempts: 1 });
+  return createAnalystInvitationEmail({
+    from: process.env.INVITATION_MAIL_FROM,
+    portalOrigin: process.env.INVITATION_PORTAL_ORIGIN,
+    send: message => mail.send(new SendEmailCommand(message), { abortSignal: AbortSignal.timeout(5000) }),
+  });
+}
 const manager = new SecretsManagerClient();
-const intake = claimsIntake(claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE));
+const intake = claimsIntake(storage);
 const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE
   ? dynamoContracts(process.env.CONTRACT_TABLE, process.env.CONTRACT_HISTORY_TABLE) : null;
 const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
@@ -76,10 +93,9 @@ function createSessions() {
   if (source !== 'synthetic' || !process.env.SESSION_DIRECTORY_TABLE) {
     throw new Error('Invalid synthetic portal membership configuration.');
   }
-  const directory = new DynamoDBClient();
   const allowedClients = new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean));
   return createExpressSessions({
-    getSigningKey, allowedClients,
+    getSigningKey, allowedClients, enableAccounts: Boolean(workspace),
     async getUser(email) {
       const response = await directory.send(new GetItemCommand({
         TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
@@ -108,7 +124,12 @@ exports.handler = async (event, context) => {
   // are sent before the browser includes the authentication token.
   if (method === 'OPTIONS') return { statusCode: 204, headers, body: '' };
   try {
-    if (method === 'POST' && (path === '/api/login' || path === '/api/verifyToken')) {
+    if (workspace && method === 'POST' && path === '/api/account-invitations/accept') {
+      const accepted = await workspace.handle(event);
+      return send(accepted.statusCode, accepted.body);
+    }
+    if (method === 'POST' && (path === '/api/login' || path === '/api/verifyToken' ||
+        (workspace && path === '/api/session/account'))) {
       return await sessions.handle(event, context);
     }
     const subject = await sessions.authenticate(event.headers?.authorization);
@@ -116,7 +137,11 @@ exports.handler = async (event, context) => {
     const hasFeature = (...roles) => featureAccess(subject.user.roles, ...roles);
     const forbidden = () => send(403, { error: 'Your roles or organization membership do not allow this action.' });
 
-    if (path === '/api/account/all' && method === 'GET') return send(200, []);
+    if (path === '/api/account/all' && method === 'GET') return send(200, subject.user.accounts ?? []);
+    if (workspace && path?.startsWith('/api/accounts/')) {
+      const response = await workspace.handle(event, subject);
+      if (response) return send(response.statusCode, response.body);
+    }
     const contractPath = /^\/api\/contracts\/([^/]+)(?:\/(deactivate|history))?$/.exec(path);
     const listsContracts = path === '/api/contracts' && method === 'GET';
     const createsContract = path === '/api/contracts' && method === 'POST';

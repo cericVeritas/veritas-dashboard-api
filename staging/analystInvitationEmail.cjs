@@ -1,0 +1,36 @@
+const SIMULATOR = /^success(?:\+fiducia360-[a-z0-9-]{1,40})?@simulator\.amazonses\.com$/;
+
+function createAnalystInvitationEmail({ from, portalOrigin, send }) {
+  const portal = new URL(portalOrigin);
+  if (portal.protocol !== 'https:' || portal.origin !== portalOrigin) {
+    throw new Error('Invitation mail requires a staging HTTPS origin.');
+  }
+
+  return async ({ email, accountId, accountName, token, expiresAt }) => {
+    const signup = new URL('/accept-invitation', portal);
+    signup.hash = new URLSearchParams({ account: accountId, token }).toString();
+    const signupUrl = signup.toString();
+    const message = await send({
+      FromEmailAddress: from,
+      Destination: { ToAddresses: [email] },
+      Content: { Simple: {
+        Subject: { Data: 'Your Fiducia360 staging analyst invitation', Charset: 'UTF-8' },
+        Body: { Text: { Data: [
+          'You have been invited to join ' + accountName + ' as an analyst in Fiducia360 staging.',
+          '',
+          'Accept your invitation: ' + signupUrl,
+          '',
+          'Use this email address when you sign up. This link expires at ' + new Date(expiresAt).toUTCString() + '.',
+        ].join('\n'), Charset: 'UTF-8' } },
+      } },
+    });
+    if (!message?.MessageId) throw new Error('Invitation email was not accepted.');
+    return {
+      messageId: message.MessageId,
+      // The SES simulator does not expose an inbox. Only its controlled test addresses get this link back.
+      ...(SIMULATOR.test(email) ? { simulatorSignupUrl: signupUrl } : {}),
+    };
+  };
+}
+
+module.exports = { createAnalystInvitationEmail };

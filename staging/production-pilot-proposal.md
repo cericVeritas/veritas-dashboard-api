@@ -1,16 +1,71 @@
 # Fiducia360 production pilot proposal
 
-**Approval pending · December 19, 2026 ET**
+**Isolated synthetic pilot approved and deployed · December 19, 2026 ET**
 
-This proposal records the account model and routing review that preceded the
-account workspace staging tests. Current staging results and release gates
-are tracked in the [production readiness checklist](README.md#production-readiness-checklist).
+This proposal records the production verification and the proposed isolated
+pre-release setup. The [production readiness checklist](README.md#production-readiness-checklist)
+tracks the staging evidence and release gates.
 
-The TPA account owns access to claims, files, settings, contracts, and analytics.
-An employer group represents a client employer within that TPA's account and
-contains its lives, documents, and claims. The pilot depends on restoring
-Employer Group administration and proving isolation between two distinct
-accounts.
+## Production verification on December 19, 2026 ET
+
+A temporary pre-release verifier used the approved private network path and
+a scoped read-only credential. TLS and read access to `veritas.accounts`,
+`veritas.users`, and `veritas.employerGroup` were confirmed. The production
+account catalogue contained two distinct records.
+
+| Production account record | `accounts._id` | Linked users | Linked employer groups | Page roles | Production claims-engine client |
+| --- | --- | ---: | ---: | --- | --- |
+| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | No linked user grants | Unverified |
+| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | No linked user grants | Unverified |
+
+The verifier checked `users.accountId` and `employerGroup.accountId` against
+both IDs using ObjectId and legacy string references. It found zero linked
+records, including scalar user memberships. The two account records are
+candidates pending business-owner confirmation and membership approval.
+Confirm what **Account1** represents before selecting it for a customer pilot.
+
+The AWS inventory covered Step Functions in all 17 enabled regions in the
+connected account. It found only the staging claims-engine workflow. The
+known `f360-mxevyqmc-a` and `f360-mxevyqmc-b` configurations are synthetic
+staging partitions. No authoritative production client assignment was
+verified for either account record.
+
+## Account-aware pre-release configuration
+
+| Setting | Approved setup |
+| --- | --- |
+| Frontend and API | Use the tested redesign source pins below on an isolated pre-release origin with same-origin `/api/*` routing. Use the `pre-release` session realm and its own signing key. The existing hosted pre-release build uses employer-group membership. Implement and verify account-aware membership and routing before a production-aligned pilot. |
+| Accounts and data | Start with two synthetic accounts and distinct synthetic claims and document partitions in the isolated environment. Keep the production account IDs above as approval records. Activate production-aligned routing only after recorded account memberships and verified client assignments are available. |
+| Synthetic TPA administrator | Grant the account-scoped operator role and the page grants `dashboard`, `audit-and-reprice`, `map-view`, `analytics`, `contract-portal`, `employer-group`, `data-feed`, and `settings` on the approved test account. |
+| Synthetic read-only analyst | Grant the account-scoped reader role and the page grants `dashboard`, `audit-and-reprice`, `analytics`, `contract-portal`, and `employer-group`. Verify denied rate changes, uploads, invitations, and group link writes. |
+| Verification | Exercise switching with differing grants, direct links, invitations to an approved test mailbox, and cross-account denial for claims, files, contracts, and group links. Keep customer intake, outbound delivery, and production writes disabled during the isolated rehearsal. |
+
+Approval requires the business owner and intended administrators and analysts
+for each candidate, or two replacement production account IDs. Supply the
+authoritative production claims-engine registry location and the client IDs
+assigned to each approved account. Each client partition must have one owner.
+
+## Hosted pre-release verification
+
+The [isolated Employer Groups preview](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
+uses a dedicated session directory, signing key, transaction index, contract
+registry, and private artifact bucket. Synthetic TPA A maps to
+`fiducia-prerelease-a` and Synthetic TPA B maps to `fiducia-prerelease-b`.
+The pilot credentials are stored in AWS Secrets Manager under
+`fiducia360-pre-release-accounts/`.
+
+Hosted verification resolved the direct route and switched an administrator
+from A to read-only access in B and back. The two admins created employer
+groups and linked a claim and document in each account. Read-only sessions
+could read and download their account's files. Group, rate, claim-link, and
+document writes were denied for readers. Cross-account claim and document
+access was denied in both directions. Downloaded documents and 837s matched
+the synthetic files byte for byte, and each dashboard showed its own totals.
+
+The pilot uses seeded claim results. Customer intake and outbound delivery
+are disabled. Invitation email remains a staging test. The production
+account mappings and production deployment remain subject to their separate
+approval.
 
 ## Production code reference
 
@@ -34,7 +89,7 @@ group administration, and team permissions need account-scoped API support
 before the pilot. The legacy invitation and group CRUD handlers also need
 account authorization review before reuse.
 
-## Account and claims-engine mapping
+## Earlier pilot mapping evidence
 
 The local sample links both known employer groups to the same account.
 
@@ -49,15 +104,15 @@ candidate. A production isolation test needs two distinct TPA accounts.
 
 The December 18 read-only production check verified TLS and read access to
 `veritas.users` and `veritas.employerGroup`. It returned zero matches for
-the two sample group IDs and searched group names. Production account IDs,
-account memberships, and page grants are unverified. The claims-engine and
-transaction stacks and the claims state machine identified in AWS account
+the two sample group IDs and searched group names. That check preceded the
+December 19 account catalogue and membership verification above. The
+claims-engine and transaction stacks and the claims state machine identified in AWS account
 `788082721267` in `us-east-1` serve staging. The production claims-engine
 registry still needs confirmation.
 
-Before approval, identify two real `accounts._id` values. For each, verify its
-authorized `users.accountId[]` memberships, its employer groups, and its
-claims-engine client partition or partitions. Each partition must resolve
+For the approved `accounts._id` values, verify their authorized
+`users.accountId[]` memberships, employer groups, and claims-engine client
+partition or partitions. Each partition must resolve
 to a single account. Middleware, submission listing, contracts, and Analytics
 must use the same ownership mapping. Store or resolve the employer-group ID
 as a dimension within the owning account for documents, claims, and filters.
@@ -113,9 +168,9 @@ The [hosted pre-release deployment](https://iw7jvp5gk5.execute-api.us-east-1.ama
 proved the separate-origin hosting pattern. The account-aware candidate
 needs new verification.
 
-Use frontend `26ac0a487b7dc6046fa889e8dfddbca0dff568ca` and API
-`623c646fad649fd8e8109cc7d254ccf6347fb018` as the redesign baselines.
-Pin new release revisions after the account work is complete. Confirm
+Use the tested frontend `bc8b8339fc7a085ea571327f80571d29fe4891cd` and API
+`2b11e21745a1ffada823a4a7ffb1552ee0b7c11f` as the staging source pins.
+Pin the account-aware pre-release artifacts after the agreed changes. Confirm
 private access to `veritas.accounts`, `veritas.users`, and
 `veritas.employerGroup` with the approved read-only credential for
 preflight checks. Provision any write access for invitations, membership

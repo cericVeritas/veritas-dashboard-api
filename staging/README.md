@@ -69,7 +69,7 @@ Production account ownership follows `veritas.users.accountId[]`,
 account will scope access to claims, files, settings, contracts, analytics,
 and TPA administration. Account-scoped membership, Employer Group
 management, and team administration remain production release work.
-[Production pilot proposal before the account workspace staging tests](production-pilot-proposal.md)
+[Production pilot proposal](production-pilot-proposal.md)
 
 The existing isolated pilot uses `FIDUCIA360_MEMBERSHIP_SOURCE=mongodb` on
 middleware and `CLAIMS_ENGINE_ORGANIZATION_CLIENTS` on middleware and
@@ -93,11 +93,12 @@ membership in the active group's `_users` array. Managing rates or uploading
 claims also requires `_admins` membership. Dashboard totals and full Analytics
 rankings have their own API routes and permissions.
 
-The staging stack uses synthetic account memberships in its DynamoDB directory.
-The switcher and Employer Groups workspace use the active account from the
-staging session. The Mongo-backed pre-release build still uses group-scoped
-membership. Verify the production network path, authorized account memberships,
-and claims-engine partition ownership on the account-aware candidate.
+The staging stack and the [isolated account-aware pilot](#account-aware-pre-release-chrome-evidence)
+use synthetic account memberships. The switcher and Employer Groups workspace
+use the active account from the session. The original Mongo-backed pre-release
+build uses group-scoped membership. Verify authorized production account
+memberships and claims-engine partition ownership on the production-configured
+candidate.
 
 ## Isolated pre-release
 
@@ -167,10 +168,10 @@ from the isolated subnet.
 
 **The redesign release is on hold.** The production JWT hotfix and key rotation
 were completed on December 14, 2026. Hosted pre-release sign-in and Contract
-Portal permissions passed with synthetic users on December 18 ET. Account
-switching, analyst invitations, and Employer Groups linking passed in staging
-on December 19 ET. The [release blockers](#release-blockers) track the work
-required on the production-configured candidate.
+Portal permissions passed with synthetic users on December 18 ET. The staging
+account workspace and the [isolated account-aware Chrome checks](#account-aware-pre-release-chrome-evidence)
+passed on December 19 ET. The [release blockers](#release-blockers) track what
+remains on the production-configured candidate.
 
 ### Staging evidence
 
@@ -323,6 +324,36 @@ These checks cover the deployed group-scoped sessions. The local reference
 records for Veritas and Adroit both point to Connexure's account. The
 production account isolation gate requires two distinct TPA accounts.
 
+### Account-aware pre-release Chrome evidence
+
+Verified December 19, 2026 ET with two synthetic TPA accounts at a dedicated
+HTTPS origin. Synthetic TPA A used `fiducia-prerelease-a` and Synthetic TPA B
+used `fiducia-prerelease-b`. The pilot has its own session directory, claim
+index, and private artifact bucket. [Employer Groups pilot](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations) ·
+[Account pilot template](fiducia360-pre-release-accounts.yaml)
+
+- [x] **Account switching.** The Employer Groups direct link opened in Chrome.
+  Switching from A administrator to B reader refreshed the active account,
+  employer groups, and available controls. Switching back restored A's
+  administrator controls. The B-only administrator could select only B.
+- [x] **Admin and read-only controls.** The A and B administrator sessions
+  exposed group creation and editing, Team Members, and claim and document
+  linking. The A administrator saw Create, Edit, and Deactivate in Contract
+  Portal. The standalone A reader and switched B reader could open their
+  linked claims and see their document download controls. Chrome hid group,
+  team, and link write controls from both readers. The A reader saw the
+  account's contract and History control. Create, Edit, and Deactivate were
+  hidden.
+- [x] **Claim and document isolation.** Each account showed only its own linked
+  claim and document. Chrome downloaded both repriced 837s and both linked
+  documents. All four files matched their synthetic fixtures byte for byte. In each
+  direction, direct API requests for the other account's group claims or
+  linked-document download returned `403`. Requesting the foreign 837 through
+  the caller's own account returned `404`.
+
+The pilot uses seeded claim results. Customer intake and outbound delivery
+are disabled. Production Amplify `dev` remained on job `0000000005`.
+
 ### Production JWT hotfix
 
 - [x] Verified the previous production API at `92c4191`. Its retained service
@@ -355,15 +386,17 @@ production account isolation gate requires two distinct TPA accounts.
 
 ### Release blockers
 
-- [ ] **Production account membership and API routing.** The private verifier
-  confirmed TLS and read-only access to production `veritas.users` and
-  `veritas.employerGroup`. Connect the account-aware session and switcher to
-  the production `veritas.accounts` catalogue and `users.accountId[]` grants.
-  Verify two distinct approved TPA account IDs, current memberships and page
-  roles including `employer-group`, and the production claims-engine registry
-  and client assignments. Verify the API origin, session scope, and isolation
-  for claims, files, settings, contracts, and Analytics on the exact
-  production-configured candidate.
+- [ ] **Production account membership, client mappings, and API routing.**
+  The private verifier confirmed TLS and read-only access to
+  `veritas.accounts`, `veritas.users`, and `veritas.employerGroup`. The two
+  production account candidates had zero linked users or employer groups, and
+  their production claims-engine client assignments remain unverified.
+  Confirm two approved TPA accounts, their memberships and page roles
+  including `employer-group`, and the authoritative claims-engine client
+  registry and assignments. Connect the account-aware session and switcher to
+  those grants. Verify the API origin, session scope, and isolation for
+  claims, files, settings, contracts, and Analytics on the exact
+  production-configured candidate. [Production pilot proposal](production-pilot-proposal.md)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Verify ownership for existing employer groups, indexed claims,

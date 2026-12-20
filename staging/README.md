@@ -100,6 +100,29 @@ build uses group-scoped membership. Verify authorized production account
 memberships and claims-engine partition ownership on the production-configured
 candidate.
 
+## Staging MongoDB membership resolver
+
+The `fiducia360-staging-mongo-membership` stack uses the isolated non-production
+DocumentDB network and the dedicated `fiducia360_staging_membership` database.
+The private resolver checks credentials and reads account grants for the five
+synthetic `mongo-*@staging-fixture.fiducia360.invalid` users. The staging
+middleware uses that resolver when `StagingMongoResolverArn` is set. Other
+staging sign-ins use the synthetic session directory.
+
+The resolver requires an account ID on the user, an active grant for that
+account, and an approved account-to-client mapping. Page roles and admin
+authority come from that account's grant. The staging workspace checks the
+active session before reading Employer Groups. Team reads include current
+MongoDB fixture grants. The fixture directory controls their membership and
+role changes.
+
+The [resolver stack](fiducia360-staging-mongo-membership.yaml) can temporarily
+enable `Bootstrap` to load the five staging users and two accounts. The
+bootstrap uses the isolated cluster's admin secret and reads only the fixture
+users from the staging directory. Disable `Bootstrap` and clear
+`ClusterAdminSecretArn` after verifying the dedicated reader role. The resolver
+uses the read-only credential at runtime.
+
 ## Isolated pre-release
 
 `fiducia360-pre-release.yaml` provisions an IAM-invoked verification environment
@@ -170,9 +193,9 @@ from the isolated subnet.
 were completed on December 14, 2026. Hosted pre-release sign-in and Contract
 Portal permissions passed with synthetic users on December 18 ET. The staging
 account workspace and the [isolated account-aware Chrome checks](#account-aware-pre-release-chrome-evidence)
-passed on December 19 ET. The [Mongo-based staging Chrome checks](#mongo-based-fixtures-in-staging-chrome)
-passed on December 20 ET. The [release blockers](#release-blockers) track what
-remains on the production-configured candidate.
+passed on December 19 ET. The [MongoDB-backed staging Chrome checks](#mongo-based-fixtures-in-staging-chrome)
+passed with the deployed resolver. The [release blockers](#release-blockers)
+track what remains on the production-configured candidate.
 
 ### Staging evidence
 
@@ -253,28 +276,36 @@ remains on the production-configured candidate.
 
 #### Mongo-based fixtures in staging Chrome
 
-Verified December 20, 2026 ET. The staging fixture roster reflects the local
-`accounts`, `users`, and `employerGroup` structures. It uses five synthetic
-users and four synthetic employer groups across the two existing staging
-accounts. [Staging Employer Groups](https://staging.d14ehiegu4hr4c.amplifyapp.com/organizations)
+The December 20, 2026 ET baseline used the staging session directory and
+synthetic fixtures modeled on the local `accounts`, `users`, and
+`employerGroup` structures. The latest Chrome run repeated the checks with
+the deployed private MongoDB resolver. The fixture set has five synthetic
+users and four employer groups split across two staging accounts. One user
+has no account.
+[Staging MongoDB resolver](#staging-mongodb-membership-resolver) ·
+[Staging Employer Groups](https://staging.d14ehiegu4hr4c.amplifyapp.com/organizations)
 
-- [x] **Account switching and page roles.** The switcher started as A
-  administrator, switched to B read-only, and returned to A. B's session hid
-  group edit and create controls, Team Members, Map View, Data Feed, and
-  Settings. The Map View direct link showed **Access unavailable** in B.
-  Switching back to A opened the same URL and restored A's group controls.
-- [x] **Employer group isolation.** A showed its two Mongo-based fixture
-  groups, New employer and Small employer. B showed Mid-size employer and
-  Large employer. The list refreshed on each switch. The staging API also
-  authenticated all five fixture users, scoped each team roster, and denied
-  cross-account group reads and read-only group writes.
-- [x] **Contract Portal without an account.** The unaffiliated user signed
-  in and opened Contract Portal from both the menu and the direct link.
-  Chrome displayed the membership-required message and hid contract records
-  and rate controls. The Employer Groups direct link showed **Access
+- [x] **Account switching and per-account roles.** The MongoDB-backed user
+  switched from A administrator to B reader and back. The B session hid group
+  creation and editing, Team Members, Map View, Data Feed, and Settings.
+  Opening Map View directly in B showed **Access unavailable**. Switching
+  back to A opened the same URL and restored its administrator controls.
+- [x] **Employer Group isolation.** Chrome refreshed the group list on each
+  switch. A showed New employer and Small employer from the fixture set.
+  B showed Mid-size employer and Large employer. A's Team Members roster
+  showed only A's fixture members. The live staging API authenticated all five
+  MongoDB fixture users and denied foreign group reads and reader group writes.
+- [x] **Contract Portal without an account.** The MongoDB-backed unaffiliated
+  user signed in and opened Contract Portal from both the menu and the direct
+  link. Chrome showed the membership-required notice and withheld contract
+  records and rate controls. The Employer Groups direct link showed **Access
   unavailable**. [Staging Contract Portal](https://staging.d14ehiegu4hr4c.amplifyapp.com/contract)
 
-Production Amplify `dev` remained on job `0000000005`.
+The deployed middleware ZIP had SHA-256
+`85e0c40644a74334448821d55da62dda6d9ced8e6668be8734aaf6baf31ac8ef`. The private resolver
+used a read-only credential for the staging fixture database, and the
+temporary bootstrap was removed. Production Amplify `dev` remained on job
+`0000000005`.
 
 ### Isolated pre-release pilot evidence
 
@@ -419,12 +450,13 @@ are disabled. Production Amplify `dev` remained on job `0000000005`.
   their production claims-engine client assignments remain unverified.
   Confirm two approved TPA accounts, their memberships and page roles
   including `employer-group`, and the authoritative claims-engine client
-  registry and assignments. Connect the account-aware session and switcher to
-  those grants. On the exact production-configured candidate, verify the API
-  origin, page roles, session scope, employer group isolation, and access to
-  claims, files, settings, contracts, and Analytics. Recheck default Contract
-  Portal page access and the account-data restrictions for users without
-  an account. [Production pilot proposal](production-pilot-proposal.md)
+  registry and assignments. Confirm the authoritative production source for
+  per-account roles and administrator grants, then connect the account-aware
+  resolver and switcher to it. On the exact production-configured candidate,
+  verify the API origin, page roles, session scope, employer group isolation,
+  and access to claims, files, settings, contracts, and Analytics. Recheck
+  default Contract Portal page access and account-data restrictions for users
+  without an account. [Production pilot proposal](production-pilot-proposal.md)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Verify ownership for existing employer groups, indexed claims,

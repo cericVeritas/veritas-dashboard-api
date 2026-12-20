@@ -11,7 +11,7 @@ const email = 'operator-a@example.invalid';
 const password = randomBytes(20).toString('hex');
 const passwordHash = bcrypt.hashSync(password, 4);
 
-function fixture(getSigningKey, enableAccounts = false) {
+function fixture(getSigningKey, enableAccounts = false, claimIntakeEnabled = true) {
   const key = randomBytes(32);
   const membership = { active: true, organizationId: orgA, organizationName: 'Org A', role: 'operator', clientId: 'fixture-a' };
   const record = {
@@ -22,7 +22,7 @@ function fixture(getSigningKey, enableAccounts = false) {
     getSigningKey: getSigningKey ?? (async () => key),
     getUser: async address => address === email ? record : null,
     allowedClients: new Set(['fixture-a', 'fixture-b']),
-    enableAccounts,
+    enableAccounts, claimIntakeEnabled,
   });
   const request = async (path, body, token) => {
     const response = await sessions.handle({
@@ -55,6 +55,17 @@ test('account switching authorizes the target membership and re-evaluates its ro
   assert.equal((await authenticate('Bearer ' + signedIn.data.token)).organizationId, orgA);
   reader.active = false;
   assert.equal(await authenticate('Bearer ' + switched.data.token), null);
+});
+
+test('the isolated pilot disables intake while retaining account administration', async () => {
+  const { request, authenticate, record } = fixture(undefined, true, false);
+  record.roles.push('employer-group');
+  const result = await request('/api/login', { email, password });
+  const { token, user } = result.data;
+  assert.equal(result.status, 200);
+  assert.equal(user.permissions.manageAccount, true);
+  assert.equal(user.permissions.submitClaims, false);
+  assert.equal((await authenticate('Bearer ' + token)).user.permissions.submitClaims, false);
 });
 
 test('account workspace keeps assigned page roles and the default Contract Portal grant for an unscoped session', async () => {

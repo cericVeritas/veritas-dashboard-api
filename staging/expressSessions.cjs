@@ -10,7 +10,7 @@ const SESSION = { issuer: 'fiducia360-staging', audience: 'fiducia360-staging-ap
 // Keep unknown accounts on the same password verification path.
 const UNKNOWN_ACCOUNT_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
-function principal(record, organizationId, allowedClients, enableAccounts) {
+function principal(record, organizationId, allowedClients, enableAccounts, claimIntakeEnabled) {
   if (!record?.active || !OBJECT_ID.test(record.id)) return null;
   const existingMemberships = Array.isArray(record.memberships) ? record.memberships : [];
   const memberships = existingMemberships.filter(membership =>
@@ -34,14 +34,15 @@ function principal(record, organizationId, allowedClients, enableAccounts) {
       organization: membership ? { _id: membership.organizationId, name: membership.organizationName } : null,
       permissions: {
         manageContracts: canWrite && featureAccess(roles, FEATURE_ROLES.contractPortal),
-        submitClaims: canWrite && featureAccess(roles, FEATURE_ROLES.auditAndReprice),
+        submitClaims: claimIntakeEnabled && canWrite && featureAccess(roles, FEATURE_ROLES.auditAndReprice),
         ...(enableAccounts ? { manageAccount: canWrite && featureAccess(roles, FEATURE_ROLES.employerGroup) } : {}),
       },
     },
   };
 }
 
-function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION, enableAccounts = false }) {
+function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION,
+  enableAccounts = false, claimIntakeEnabled = true }) {
   async function sessionResponse(identifier, member) {
     const key = await getSigningKey();
     const token = jwt.sign({ email: identifier, org: member.organizationId }, key, {
@@ -62,7 +63,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     if (!OBJECT_ID.test(claims?.sub) || (claims.org !== null && !OBJECT_ID.test(claims.org)) ||
         typeof claims.email !== 'string') return null;
     const record = await getUser(claims.email, claims.sub);
-    const member = principal(record, claims.org, allowedClients, enableAccounts);
+    const member = principal(record, claims.org, allowedClients, enableAccounts, claimIntakeEnabled);
     return member?.id === claims.sub ? { ...member, identifier: claims.email } : null;
   }
 
@@ -95,7 +96,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     if (!valid || !record?.active) return res.status(401).json({ error: 'Invalid sign-in.' });
     const selection = org == null || org === '' ? undefined
       : typeof org === 'string' && OBJECT_ID.test(org) ? org.toLowerCase() : null;
-    const member = principal(record, selection, allowedClients, enableAccounts);
+    const member = principal(record, selection, allowedClients, enableAccounts, claimIntakeEnabled);
     if (!member) return res.status(401).json({ error: 'Invalid sign-in.' });
     return res.json(await sessionResponse(identifier, member));
   });
@@ -117,7 +118,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     const selected = subject.user.accounts.find(account => account._id === accountId);
     if (!selected) return res.status(403).json({ error: 'This account is unavailable.' });
     const record = await getUser(subject.identifier, subject.id);
-    const member = principal(record, selected._id, allowedClients, enableAccounts);
+    const member = principal(record, selected._id, allowedClients, enableAccounts, claimIntakeEnabled);
     if (member?.id !== subject.id) return res.status(403).json({ error: 'This account is unavailable.' });
     return res.json(await sessionResponse(subject.identifier, member));
   });

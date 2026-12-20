@@ -35,6 +35,7 @@ function configuredInvitationSender() {
 }
 const manager = new SecretsManagerClient();
 const intake = claimsIntake(storage);
+const claimIntakeEnabled = process.env.CLAIMS_INTAKE_DISABLED !== 'true';
 const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE
   ? dynamoContracts(process.env.CONTRACT_TABLE, process.env.CONTRACT_HISTORY_TABLE) : null;
 const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
@@ -95,7 +96,10 @@ function createSessions() {
   }
   const allowedClients = new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean));
   return createExpressSessions({
-    getSigningKey, allowedClients, enableAccounts: Boolean(workspace),
+    getSigningKey, allowedClients, enableAccounts: Boolean(workspace), claimIntakeEnabled,
+    ...(process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' ? {
+      session: { issuer: 'fiducia360-pre-release', audience: 'fiducia360-pre-release-api' },
+    } : {}),
     async getUser(email) {
       const response = await directory.send(new GetItemCommand({
         TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
@@ -241,6 +245,7 @@ exports.handler = async (event, context) => {
     }
     if (match) {
       if (!hasFeature(FEATURE_ROLES.auditAndReprice)) return forbidden();
+      if (method === 'POST' && !claimIntakeEnabled) return forbidden();
       if (method === 'POST' && !subject.canWrite) {
         return send(403, { error: 'Your organization membership does not allow claim submissions.' });
       }

@@ -1,0 +1,370 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Isolated Fiducia360 account pilot with synthetic identities and claim fixtures.
+Metadata:
+  com.aws.cloudformation.Context:
+    why: Exercise account-scoped authorization before onboarding production users.
+    must: Keep all membership, contract, and artifact data isolated and leave claim intake disconnected.
+Parameters:
+  ArtifactBucketName:
+    Type: String
+    AllowedPattern: '^fiducia360-pre-release-artifactbucket-[a-z0-9-]+$'
+  MiddlewareCodeKey:
+    Type: String
+    AllowedPattern: '^account-pilot-releases/[0-9a-f]{64}/middleware\.zip$'
+  ListingCodeKey:
+    Type: String
+    AllowedPattern: '^releases/[0-9a-f]{64}/submissions-list\.jar$'
+
+Mappings:
+  FixtureClients:
+    Accounts:
+      A: fiducia-prerelease-a
+      B: fiducia-prerelease-b
+
+Resources:
+  Directory:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: email, AttributeType: S }
+      KeySchema:
+        - { AttributeName: email, KeyType: HASH }
+  Workspace:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: accountId, AttributeType: S }
+        - { AttributeName: recordKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: accountId, KeyType: HASH }
+        - { AttributeName: recordKey, KeyType: RANGE }
+  Contracts:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: clientId, AttributeType: S }
+        - { AttributeName: contractId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: clientId, KeyType: HASH }
+        - { AttributeName: contractId, KeyType: RANGE }
+  History:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: contractKey, AttributeType: S }
+        - { AttributeName: revision, AttributeType: N }
+      KeySchema:
+        - { AttributeName: contractKey, KeyType: HASH }
+        - { AttributeName: revision, KeyType: RANGE }
+  Transactions:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: submissionId, AttributeType: S }
+        - { AttributeName: claimOrdinal, AttributeType: N }
+        - { AttributeName: recentScope, AttributeType: S }
+        - { AttributeName: recentAt, AttributeType: N }
+      KeySchema:
+        - { AttributeName: submissionId, KeyType: HASH }
+        - { AttributeName: claimOrdinal, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: RecentSubmissions
+          KeySchema:
+            - { AttributeName: recentScope, KeyType: HASH }
+            - { AttributeName: recentAt, KeyType: RANGE }
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [clientId, filename, workflowStatus]
+
+  Files:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  FilesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Files
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt Files.Arn, !Sub '${Files.Arn}/*']
+            Condition:
+              Bool: { 'aws:SecureTransport': false }
+
+  SigningKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/express-session-signing'
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: key
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  AdminA:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/admina'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"admina@account-pilot.fiducia360.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+  AdminB:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/adminb'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"adminb@account-pilot.fiducia360.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+  ReaderA:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/readera'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"readera@account-pilot.fiducia360.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+  Switcher:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/switcher'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"switcher@account-pilot.fiducia360.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  MiddlewareRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: IsolatedAccountPilot
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt MiddlewareLogs.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SigningKey
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: [!GetAtt Listing.Arn, !GetAtt Analytics.Arn]
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:PutItem]
+                Resource: !GetAtt Directory.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query]
+                Resource: !GetAtt Workspace.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource: !GetAtt Transactions.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt Contracts.Arn
+              - Effect: Allow
+                Action: [dynamodb:Query, dynamodb:PutItem]
+                Resource: !GetAtt History.Arn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: [!Sub '${Files.Arn}/work/*/submission.json', !Sub '${Files.Arn}/work/*/results.json', !Sub '${Files.Arn}/outbound/*']
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${Files.Arn}/portal-documents/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Files.Arn
+
+  AnalyticsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: IsolatedAccountPilot
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt AnalyticsLogs.Arn
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub '${Transactions.Arn}/index/RecentSubmissions'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: [!Sub '${Files.Arn}/work/*', !Sub '${Files.Arn}/archive/*']
+
+  ListingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: IsolatedAccountPilot
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ListingLogs.Arn
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt Transactions.Arn
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub '${Transactions.Arn}/index/RecentSubmissions'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${Files.Arn}/work/*/results.json'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Files.Arn
+                Condition:
+                  StringLike: { 's3:prefix': 'work/*' }
+
+  MiddlewareLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-middleware'
+      RetentionInDays: 14
+
+  Middleware:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-middleware'
+      Runtime: nodejs22.x
+      Handler: staging/handler.handler
+      Role: !GetAtt MiddlewareRole.Arn
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref MiddlewareCodeKey
+      Timeout: 28
+      MemorySize: 512
+      Environment:
+        Variables:
+          FIDUCIA360_MEMBERSHIP_SOURCE: synthetic
+          FIDUCIA360_SESSION_ENVIRONMENT: pre-release
+          CLAIMS_INTAKE_DISABLED: 'true'
+          SESSION_SIGNING_SECRET: !Ref SigningKey
+          SESSION_DIRECTORY_TABLE: !Ref Directory
+          ACCOUNT_WORKSPACE_TABLE: !Ref Workspace
+          FIXTURE_CLIENT_A: !FindInMap [FixtureClients, Accounts, A]
+          FIXTURE_CLIENT_B: !FindInMap [FixtureClients, Accounts, B]
+          CLAIMS_BUCKET: !Ref Files
+          TRANSACTION_TABLE: !Ref Transactions
+          SUBMISSION_LIST_ARN: !GetAtt Listing.Arn
+          CLAIMS_ANALYTICS_ARN: !GetAtt Analytics.Arn
+          CONTRACT_TABLE: !Ref Contracts
+          CONTRACT_HISTORY_TABLE: !Ref History
+
+  AnalyticsLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-analytics'
+      RetentionInDays: 14
+
+  Analytics:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-analytics'
+      Runtime: nodejs22.x
+      Handler: staging/analyticsHandler.handler
+      Role: !GetAtt AnalyticsRole.Arn
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref MiddlewareCodeKey
+      Timeout: 18
+      MemorySize: 512
+      Environment:
+        Variables:
+          FIDUCIA360_MEMBERSHIP_SOURCE: synthetic
+          FIXTURE_CLIENT_A: !FindInMap [FixtureClients, Accounts, A]
+          FIXTURE_CLIENT_B: !FindInMap [FixtureClients, Accounts, B]
+          ANALYTICS_CLAIMS_BUCKET: !Ref Files
+          ANALYTICS_TRANSACTION_TABLE: !Ref Transactions
+
+  ListingLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-list'
+      RetentionInDays: 14
+
+  Listing:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-list'
+      Runtime: java17
+      Handler: com.veritasallies.claims.workflow.SubmissionListHandler
+      Role: !GetAtt ListingRole.Arn
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref ListingCodeKey
+      Timeout: 15
+      MemorySize: 1024
+      Environment:
+        Variables:
+          CLAIMS_BUCKET: !Ref Files
+          TRANSACTION_INDEX: !Ref Transactions
+
+Outputs:
+  MiddlewareArn:
+    Value: !GetAtt Middleware.Arn
+  DirectoryName:
+    Value: !Ref Directory
+  WorkspaceName:
+    Value: !Ref Workspace
+  TransactionsName:
+    Value: !Ref Transactions
+  ClaimsBucketName:
+    Value: !Ref Files
+  AdminASecret:
+    Value: !Ref AdminA
+  AdminBSecret:
+    Value: !Ref AdminB
+  ReaderASecret:
+    Value: !Ref ReaderA
+  SwitcherSecret:
+    Value: !Ref Switcher

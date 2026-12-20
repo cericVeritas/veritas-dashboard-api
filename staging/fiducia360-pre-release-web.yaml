@@ -16,6 +16,10 @@ Parameters:
   SiteCodeKey:
     Type: String
     AllowedPattern: '^web-releases/[0-9a-f]{64}/site\.zip$'
+  MiddlewareFunctionName:
+    Type: String
+    Default: fiducia360-pre-release-middleware
+    AllowedPattern: '^fiducia360-pre-release(-accounts)?-middleware$'
   SiteCodeVersion:
     Type: String
     MinLength: 1
@@ -88,7 +92,7 @@ Resources:
       ApiId: !Ref WebGateway
       IntegrationType: AWS_PROXY
       IntegrationMethod: POST
-      IntegrationUri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:fiducia360-pre-release-middleware/invocations'
+      IntegrationUri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${MiddlewareFunctionName}/invocations'
       PayloadFormatVersion: '2.0'
       TimeoutInMillis: 28000
 
@@ -117,7 +121,7 @@ Resources:
   MiddlewarePermission:
     Type: AWS::Lambda::Permission
     Properties:
-      FunctionName: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:fiducia360-pre-release-middleware'
+      FunctionName: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${MiddlewareFunctionName}'
       Action: lambda:InvokeFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WebGateway}/$default/*/api/*'

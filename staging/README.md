@@ -170,7 +170,8 @@ from the isolated subnet.
 were completed on December 14, 2026. Hosted pre-release sign-in and Contract
 Portal permissions passed with synthetic users on December 18 ET. The staging
 account workspace and the [isolated account-aware Chrome checks](#account-aware-pre-release-chrome-evidence)
-passed on December 19 ET. The [release blockers](#release-blockers) track what
+passed on December 19 ET. The [Mongo-based staging Chrome checks](#mongo-based-fixtures-in-staging-chrome)
+passed on December 20 ET. The [release blockers](#release-blockers) track what
 remains on the production-configured candidate.
 
 ### Staging evidence
@@ -249,6 +250,31 @@ remains on the production-configured candidate.
   The Employer Groups direct link returned HTTP `200`, and the document-upload
   preflight returned HTTP `204`. The deployed staging middleware ZIP used
   SHA-256 `b7aa10cc404a82d40a3953a38d6a0aed503b55cc0337f41ef9d636bf376ccb00`.
+
+#### Mongo-based fixtures in staging Chrome
+
+Verified December 20, 2026 ET. The staging fixture roster reflects the local
+`accounts`, `users`, and `employerGroup` structures. It uses five synthetic
+users and four synthetic employer groups across the two existing staging
+accounts. [Staging Employer Groups](https://staging.d14ehiegu4hr4c.amplifyapp.com/organizations)
+
+- [x] **Account switching and page roles.** The switcher started as A
+  administrator, switched to B read-only, and returned to A. B's session hid
+  group edit and create controls, Team Members, Map View, Data Feed, and
+  Settings. The Map View direct link showed **Access unavailable** in B.
+  Switching back to A opened the same URL and restored A's group controls.
+- [x] **Employer group isolation.** A showed its two Mongo-based fixture
+  groups, New employer and Small employer. B showed Mid-size employer and
+  Large employer. The list refreshed on each switch. The staging API also
+  authenticated all five fixture users, scoped each team roster, and denied
+  cross-account group reads and read-only group writes.
+- [x] **Contract Portal without an account.** The unaffiliated user signed
+  in and opened Contract Portal from both the menu and the direct link.
+  Chrome displayed the membership-required message and hid contract records
+  and rate controls. The Employer Groups direct link showed **Access
+  unavailable**. [Staging Contract Portal](https://staging.d14ehiegu4hr4c.amplifyapp.com/contract)
+
+Production Amplify `dev` remained on job `0000000005`.
 
 ### Isolated pre-release pilot evidence
 
@@ -394,9 +420,11 @@ are disabled. Production Amplify `dev` remained on job `0000000005`.
   Confirm two approved TPA accounts, their memberships and page roles
   including `employer-group`, and the authoritative claims-engine client
   registry and assignments. Connect the account-aware session and switcher to
-  those grants. Verify the API origin, session scope, and isolation for
-  claims, files, settings, contracts, and Analytics on the exact
-  production-configured candidate. [Production pilot proposal](production-pilot-proposal.md)
+  those grants. On the exact production-configured candidate, verify the API
+  origin, page roles, session scope, employer group isolation, and access to
+  claims, files, settings, contracts, and Analytics. Recheck default Contract
+  Portal page access and the account-data restrictions for users without
+  an account. [Production pilot proposal](production-pilot-proposal.md)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Verify ownership for existing employer groups, indexed claims,

@@ -1,10 +1,11 @@
 # Fiducia360 production pilot proposal
 
-**Isolated synthetic pilot approved and deployed · December 19, 2026 ET**
+**Production pilot account configuration pending approval**
 
-This proposal records the production verification and the proposed isolated
-pre-release setup. The [production readiness checklist](README.md#production-readiness-checklist)
-tracks the staging evidence and release gates.
+The isolated synthetic pilot passed the Chrome checks on December 19, 2026 ET.
+The approval tables below cover the proposed production accounts. The
+[production readiness checklist](README.md#production-readiness-checklist)
+tracks the remaining release gates.
 
 ## Production verification on December 19, 2026 ET
 
@@ -30,6 +31,71 @@ known `f360-mxevyqmc-a` and `f360-mxevyqmc-b` configurations are synthetic
 staging partitions. No authoritative production client assignment was
 verified for either account record.
 
+## Production account configuration for approval
+
+Confirm the account display name and business owner for each candidate, or
+supply a replacement production `accounts._id`. The December 19 production
+verification found zero users or employer groups linked to either candidate.
+Production client assignments remain unverified.
+
+| Candidate account | Production `accounts._id` | Business owner and pilot display name | Approved memberships | Approved employer groups | Production claims-engine `clientId` |
+| --- | --- | --- | --- | --- | --- |
+| Account1 | `698c034512a93c6a01f60639` | Confirm which TPA this record represents and name its owner | Confirm administrator and read-only analyst | Confirm production group IDs or start empty | Confirm against production registry |
+| Evidium | `6a5a3251c8349a1e56aac22a` | Confirm pilot name and owner | Confirm administrator and read-only analyst | Confirm production group IDs or start empty | Confirm against production registry |
+
+### User memberships and page roles
+
+Propose one administrator and one read-only analyst per pilot account. For each
+assignment, supply the existing production `users._id` or the work email to
+invite, the account, the access level, and any page-grant exceptions. Identify
+the default account for any user authorized on both accounts. Record a separate
+grant for each account so a user's admin rights follow the active account.
+
+| Candidate account | Assignment | Existing `users._id` or invite work email | Page-grant exceptions | Default account if shared |
+| --- | --- | --- | --- | --- |
+| Account1 | TPA administrator | Confirm | Confirm any | Confirm if applicable |
+| Account1 | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
+| Evidium | TPA administrator | Confirm | Confirm any | Confirm if applicable |
+| Evidium | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
+
+| Proposed role | Page grants matching the synthetic pilot |
+| --- | --- |
+| TPA administrator (`operator`) | `dashboard`, `audit-and-reprice`, `map-view`, `analytics`, `contract-portal`, `employer-group`, `data-feed`, `settings` |
+| Read-only analyst (`reader`) | `dashboard`, `audit-and-reprice`, `analytics`, `contract-portal`, `employer-group` |
+
+The analyst can view submissions, group records, and contracts and download
+authorized files. Account, team, claim upload, group-link, and rate writes
+require the active account's administrator authority and the applicable page
+grant. Confirm which administrator writes to enable after the initial read
+verification. Production `users.accountId[]` records account membership and
+`users.roles` records existing page roles. The current Mongo-backed
+pre-release resolver derives privileges from employer-group membership.
+The production candidate still needs to resolve the approved per-account
+roles and admin authority when a user signs in or switches accounts.
+
+### Employer groups and claims-engine clients
+
+For each included employer group, supply its production `employerGroup._id`
+and display name and confirm its `accountId` matches the owning pilot account.
+Confirm the covered lives and whether existing claim and document links are
+in scope. For an account starting empty, confirm any new group names and
+covered lives to include once writes are approved. Where existing claims use
+an 837 subscriber group value for Analytics, confirm how that value maps to
+the employer group before using it for links or filters.
+
+Supply the authoritative production claims-engine registry location and the
+canonical `clientId` for each account. An AWS account and region with a stack
+name or a configuration location is enough to identify the registry. The
+proposed mapping uses one distinct client ID per pilot account, matching the
+tested pre-release structure. Identify every partition if an account requires
+several. That assignment needs verification before customer routing. Claims,
+files, contracts, submission listing, and Analytics must resolve ownership
+from the same mapping.
+
+The Veritas and Adroit sample groups both point to the same local Connexure
+account. The staging and synthetic pre-release client IDs are test
+partitions. This draft leaves both production client IDs pending confirmation.
+
 ## Account-aware pre-release configuration
 
 | Setting | Approved setup |
@@ -39,11 +105,6 @@ verified for either account record.
 | Synthetic TPA administrator | Grant the account-scoped operator role and the page grants `dashboard`, `audit-and-reprice`, `map-view`, `analytics`, `contract-portal`, `employer-group`, `data-feed`, and `settings` on the approved test account. |
 | Synthetic read-only analyst | Grant the account-scoped reader role and the page grants `dashboard`, `audit-and-reprice`, `analytics`, `contract-portal`, and `employer-group`. Verify denied rate changes, uploads, invitations, and group link writes. |
 | Verification | Exercise switching with differing grants, direct links, invitations to an approved test mailbox, and cross-account denial for claims, files, contracts, and group links. Keep customer intake, outbound delivery, and production writes disabled during the isolated rehearsal. |
-
-Approval requires the business owner and intended administrators and analysts
-for each candidate, or two replacement production account IDs. Supply the
-authoritative production claims-engine registry location and the client IDs
-assigned to each approved account. Each client partition must have one owner.
 
 ## Hosted pre-release verification
 
@@ -164,13 +225,15 @@ and same-origin `/api/*` routing to the account-aware pilot middleware.
 Send sign-in, token verification, account switching, Employer Group,
 team, and claims or contract requests to a compatible API session realm.
 Keep the production Amplify and ALB routes in service during verification.
-The [hosted pre-release deployment](https://iw7jvp5gk5.execute-api.us-east-1.amazonaws.com/contract)
-proved the separate-origin hosting pattern. The account-aware candidate
-needs new verification.
+The [account-aware pre-release deployment](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
+verified separate-origin hosting and two-account isolation with synthetic
+records. Repeat sign-in, switching, and isolation on the exact candidate
+using the approved production account grants and client mappings.
 
-Use the tested frontend `bc8b8339fc7a085ea571327f80571d29fe4891cd` and API
-`2b11e21745a1ffada823a4a7ffb1552ee0b7c11f` as the staging source pins.
-Pin the account-aware pre-release artifacts after the agreed changes. Confirm
+Use the tested frontend `bc8b8339fc7a085ea571327f80571d29fe4891cd` and the
+account-aware pre-release API and infrastructure changes in
+`b42430fc584c4fafe87cda3abfe7ee4ef9a43827` as reference. Record the exact
+commits and artifact checksums for the production-configured candidate. Confirm
 private access to `veritas.accounts`, `veritas.users`, and
 `veritas.employerGroup` with the approved read-only credential for
 preflight checks. Provision any write access for invitations, membership
@@ -178,10 +241,10 @@ administration, and group changes under separate approval.
 
 ## Approval and verification
 
-Confirm the two production pilot accounts, the claims-engine registry and
-client assignments, the named administrators and analysts, and the pilot
-hostname. For the first rollout, verify sign-in and account-scoped reads
-before opening customer intake, delivery, or rate writes.
+Use the [account approval tables](#production-account-configuration-for-approval)
+and record the pilot hostname for deployment. For the first rollout, verify
+sign-in and account-scoped reads before opening customer intake, delivery, or
+rate writes.
 
 In staging, verify onboarding with a synthetic admin and analyst, creating
 an employer group with 10 lives, accepting an invite, changing a member's

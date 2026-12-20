@@ -3,29 +3,30 @@
 **Production pilot account configuration pending approval**
 
 The isolated synthetic pilot passed the Chrome checks on December 19, 2026 ET.
-The approval tables below cover the proposed production accounts. The
+Calvin confirmed that the two existing production accounts are test records
+and that production has no onboarded users attached to an account. The
 [production readiness checklist](README.md#production-readiness-checklist)
-tracks the remaining release gates.
+tracks the approvals and release gates for the first customer pilot.
 
 ## Production verification on December 20, 2026 ET
 
 A temporary pre-release verifier used the approved private network path to
 verify TLS and effective read-only access to `veritas.accounts`,
-`veritas.users`, and `veritas.employerGroup`. Both candidate account records
-were present. The verifier was removed after the check.
+`veritas.users`, and `veritas.employerGroup`. It found both test records and
+was removed after the check.
 
-| Production account record | `accounts._id` | Linked users | Scoped role grants | Linked employer groups | Production claims-engine `clientId` |
+| Test record in production | `accounts._id` | Linked users | Scoped role grants | Linked employer groups | Client ID found in checked fields |
 | --- | --- | ---: | ---: | ---: | --- |
-| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | 0 | Unverified |
-| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | 0 | Unverified |
+| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | 0 | None |
+| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | 0 | None |
 
 The production user model defines `users.accountId[]` as the account
-membership reference. The live probe checked both candidates using ObjectId,
+membership reference. The live probe checked both test records using ObjectId,
 legacy string, and scalar references. Production sign-in reads
 `users.roles[]` as user-level roles. `employerGroup.accountId` identifies the
 owning account, and the group's `_users` and `_admins` arrays govern group
 membership and admin authority. The live check found zero account-scoped
-grants for either candidate and found no separate grant catalogue among the
+grants for either test record and found no separate grant catalogue among the
 collections it checked. [Production user model](https://github.com/cericVeritas/veritas-dashboard-api/blob/56cb40fcc9c0425a1bd9652a4a0e3cc29b5ce5c7/models/UserModel.js#L67) ·
 [Production sign-in](https://github.com/cericVeritas/veritas-dashboard-api/blob/56cb40fcc9c0425a1bd9652a4a0e3cc29b5ce5c7/controllers/SecurityController.js#L145) ·
 [Employer Group model](https://github.com/cericVeritas/veritas-dashboard-api/blob/56cb40fcc9c0425a1bd9652a4a0e3cc29b5ce5c7/models/OrganizationModel.js#L44)
@@ -34,34 +35,34 @@ The account records and their settings yielded zero claims-engine client ID
 references. Across the 17 enabled regions in the connected AWS account, the
 inventory identified the staging claims-engine workflow and registry. The
 `veritas-claims-evidium` bucket had zero entries under `config/clients/`,
-the engine's registry path. The authoritative production registry and both
-client assignments still need confirmation. [Claims-engine client registry lookup](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/S3TransferStore.java#L17)
+the engine's registry path. The authoritative production registry and the
+client assignments for the first customer pilot remain open. [Claims-engine client registry lookup](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/S3TransferStore.java#L17)
 
 ## Production account configuration for approval
 
-Confirm the account display name and business owner for each candidate, or
-supply a replacement production `accounts._id`. The memberships, per-account
-role grants, and client IDs in this table are pending approval.
+Select two customer TPA accounts and confirm each account's display name and
+business owner. Once approved, provision the production account records,
+onboard the named users, and record each account's claims-engine mapping.
 
-| Candidate account | Production `accounts._id` | Business owner and pilot display name | Memberships and scoped role grants | Employer groups | Production claims-engine `clientId` |
+| Proposed pilot slot | Customer TPA and business owner | Production `accounts._id` | Initial memberships and scoped roles | Employer groups | Production claims-engine `clientId` |
 | --- | --- | --- | --- | --- | --- |
-| Account1 | `698c034512a93c6a01f60639` | Confirm which TPA this record represents and name its owner | Supply the administrator and read-only analyst and approve their Account1 grants | Confirm production group IDs or approve starting empty | Unverified. Supply the canonical ID from the production registry. |
-| Evidium | `6a5a3251c8349a1e56aac22a` | Confirm pilot name and owner | Supply the administrator and read-only analyst and approve their Evidium grants | Confirm production group IDs or approve starting empty | Unverified. Supply the canonical ID from the production registry. |
+| Customer pilot A | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | Pending registry confirmation and assignment |
+| Customer pilot B | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | Pending registry confirmation and assignment |
 
 ### User memberships and page roles
 
-Propose one administrator and one read-only analyst per pilot account. For each
-assignment, supply the existing production `users._id` or the work email to
-invite, the account, the access level, and any page-grant exceptions. Identify
+For initial onboarding, supply the existing production `users._id` for a
+user who will receive an account membership or the work email to invite.
+Confirm the account, access level, and any page-grant exceptions. Identify
 the default account for any user authorized on both accounts. Record a separate
 grant for each account so a user's admin rights follow the active account.
 
-| Candidate account | Assignment | Existing `users._id` or invite work email | Page-grant exceptions | Default account if shared |
+| Proposed pilot slot | Assignment | Existing `users._id` or invite work email | Page-grant exceptions | Default account if shared |
 | --- | --- | --- | --- | --- |
-| Account1 | TPA administrator | Confirm | Confirm any | Confirm if applicable |
-| Account1 | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
-| Evidium | TPA administrator | Confirm | Confirm any | Confirm if applicable |
-| Evidium | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
+| Customer pilot A | TPA administrator | Confirm | Confirm any | Confirm if applicable |
+| Customer pilot A | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
+| Customer pilot B | TPA administrator | Confirm | Confirm any | Confirm if applicable |
+| Customer pilot B | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
 
 | Proposed role | Page grants matching the synthetic pilot |
 | --- | --- |
@@ -99,14 +100,14 @@ from the same mapping.
 
 The Veritas and Adroit sample groups both point to the same local Connexure
 account. The staging and synthetic pre-release client IDs are test
-partitions. This draft leaves both production client IDs pending confirmation.
+partitions. Assign production client IDs after selecting the customer accounts.
 
 ## Account-aware pre-release configuration
 
 | Setting | Approved setup |
 | --- | --- |
 | Frontend and API | Use the tested redesign source pins below on an isolated pre-release origin with same-origin `/api/*` routing. Use the `pre-release` session realm and its own signing key. The existing hosted pre-release build uses employer-group membership. Implement and verify account-aware membership and routing before a production-aligned pilot. |
-| Accounts and data | Start with two synthetic accounts and distinct synthetic claims and document partitions in the isolated environment. Keep the production account IDs above as approval records. Activate production-aligned routing only after recorded account memberships and verified client assignments are available. |
+| Accounts and data | Start with two synthetic accounts and distinct synthetic claims and document partitions in the isolated environment. Use the test-account IDs above as verification evidence. Activate customer pilot routing after the approved account memberships and verified client assignments are in place. |
 | Synthetic TPA administrator | Grant the account-scoped operator role and the page grants `dashboard`, `audit-and-reprice`, `map-view`, `analytics`, `contract-portal`, `employer-group`, `data-feed`, and `settings` on the approved test account. |
 | Synthetic read-only analyst | Grant the account-scoped reader role and the page grants `dashboard`, `audit-and-reprice`, `analytics`, `contract-portal`, and `employer-group`. Verify denied rate changes, uploads, invitations, and group link writes. |
 | Verification | Exercise switching with differing grants, direct links, invitations to an approved test mailbox, and cross-account denial for claims, files, contracts, and group links. Keep customer intake, outbound delivery, and production writes disabled during the isolated rehearsal. |
@@ -172,7 +173,7 @@ The December 18 read-only production check verified TLS and read access to
 `veritas.users` and `veritas.employerGroup`. It returned zero matches for
 the two sample group IDs and searched group names. See the later
 [production account verification](#production-verification-on-december-20-2026-et)
-for the two current pilot candidates and registry findings.
+for the production test records and registry findings.
 
 For the approved `accounts._id` values, verify their authorized
 `users.accountId[]` memberships, employer groups, and claims-engine client

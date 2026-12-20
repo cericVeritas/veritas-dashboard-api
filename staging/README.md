@@ -195,8 +195,9 @@ Portal permissions passed with synthetic users on December 18 ET. The staging
 account workspace and the [isolated account-aware Chrome checks](#account-aware-pre-release-chrome-evidence)
 passed on December 19 ET. The [MongoDB-backed staging Chrome checks](#mongo-based-fixtures-in-staging-chrome)
 passed with the deployed resolver. The [production pilot source check](#production-pilot-source-verification)
-verified the membership model and both candidate records. The [release blockers](#release-blockers)
-track the approvals and checks still required for the production-configured candidate.
+verified the membership model and both production test records. The
+[release blockers](#release-blockers) track account selection, initial
+onboarding, and verification on the production-configured candidate.
 
 ### Staging evidence
 
@@ -448,31 +449,34 @@ On December 20, 2026 ET, a temporary pre-release verifier confirmed TLS and
 effective read-only access to `veritas.accounts`, `veritas.users`, and
 `veritas.employerGroup`. The production user model defines `users.accountId[]`
 for account membership. Sign-in reads `users.roles[]` at the user level, and
-`employerGroup._admins` applies to an employer group. The live check found
-zero scoped role grants for either candidate and no separate grant catalogue
-among the collections checked.
+`employerGroup._admins` applies to an employer group. Calvin confirmed that
+production has no onboarded users attached to an account and that the two
+existing accounts are test records. The live check found zero scoped role
+grants for the test records and no separate grant catalogue among the
+collections checked.
 
-| Production candidate | `accounts._id` | Linked users | Scoped role grants | Employer groups | Production `clientId` |
+| Test record in production | `accounts._id` | Linked users | Scoped role grants | Employer groups | Client ID found in checked fields |
 | --- | --- | ---: | ---: | ---: | --- |
-| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | 0 | Unverified |
-| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | 0 | Unverified |
+| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | 0 | None |
+| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | 0 | None |
 
 The AWS inventory across 17 enabled regions identified the staging
 claims-engine registry. The Evidium bucket held zero entries under
-`config/clients/`. The production registry and both canonical client IDs
-remain open. The temporary verifier was removed. Production Amplify `dev`
+`config/clients/`. The authoritative production registry and client
+assignments for the first customer pilot remain open. The temporary verifier was removed. Production Amplify `dev`
 remained on job `0000000005`.
 [Production pilot source evidence](production-pilot-proposal.md#production-verification-on-december-20-2026-et)
 
 ### Release blockers
 
 - [ ] **Production account membership, client mappings, and API routing.**
-  Confirm Account1 and Evidium or approve replacement accounts. Approve each
-  account's business owner, named administrator and read-only analyst,
-  page grants including `employer-group`, and the source for account-scoped
-  role and admin grants. Identify the authoritative production claims-engine
-  registry and approve a distinct canonical `clientId` for each pilot account.
-  Connect the resolver and switcher to the approved grants. Verify the API
+  Select two customer TPA accounts and approve each business owner, named
+  administrator and read-only analyst, page grants including `employer-group`,
+  and the source for account-scoped role and admin grants. After approval,
+  provision the accounts and onboard those users. Identify the authoritative
+  production claims-engine registry and assign a distinct canonical `clientId`
+  to each customer pilot account. Connect the resolver and switcher to the
+  approved grants. Verify the API
   origin, roles, session scope, employer group isolation, and account-scoped
   claims, files, settings, contracts, and Analytics on the exact production
   candidate. Recheck default Contract Portal page access and account-data

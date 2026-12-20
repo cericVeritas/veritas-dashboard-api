@@ -194,8 +194,9 @@ were completed on December 14, 2026. Hosted pre-release sign-in and Contract
 Portal permissions passed with synthetic users on December 18 ET. The staging
 account workspace and the [isolated account-aware Chrome checks](#account-aware-pre-release-chrome-evidence)
 passed on December 19 ET. The [MongoDB-backed staging Chrome checks](#mongo-based-fixtures-in-staging-chrome)
-passed with the deployed resolver. The [release blockers](#release-blockers)
-track what remains on the production-configured candidate.
+passed with the deployed resolver. The [production pilot source check](#production-pilot-source-verification)
+verified the membership model and both candidate records. The [release blockers](#release-blockers)
+track the approvals and checks still required for the production-configured candidate.
 
 ### Staging evidence
 
@@ -441,22 +442,42 @@ are disabled. Production Amplify `dev` remained on job `0000000005`.
   rollback bundle passed all five auth and database redaction regressions
   on Node.js 23.11.1.
 
+### Production pilot source verification
+
+On December 20, 2026 ET, a temporary pre-release verifier confirmed TLS and
+effective read-only access to `veritas.accounts`, `veritas.users`, and
+`veritas.employerGroup`. The production user model defines `users.accountId[]`
+for account membership. Sign-in reads `users.roles[]` at the user level, and
+`employerGroup._admins` applies to an employer group. The live check found
+zero scoped role grants for either candidate and no separate grant catalogue
+among the collections checked.
+
+| Production candidate | `accounts._id` | Linked users | Scoped role grants | Employer groups | Production `clientId` |
+| --- | --- | ---: | ---: | ---: | --- |
+| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | 0 | Unverified |
+| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | 0 | Unverified |
+
+The AWS inventory across 17 enabled regions identified the staging
+claims-engine registry. The Evidium bucket held zero entries under
+`config/clients/`. The production registry and both canonical client IDs
+remain open. The temporary verifier was removed. Production Amplify `dev`
+remained on job `0000000005`.
+[Production pilot source evidence](production-pilot-proposal.md#production-verification-on-december-20-2026-et)
+
 ### Release blockers
 
 - [ ] **Production account membership, client mappings, and API routing.**
-  The private verifier confirmed TLS and read-only access to
-  `veritas.accounts`, `veritas.users`, and `veritas.employerGroup`. The two
-  production account candidates had zero linked users or employer groups, and
-  their production claims-engine client assignments remain unverified.
-  Confirm two approved TPA accounts, their memberships and page roles
-  including `employer-group`, and the authoritative claims-engine client
-  registry and assignments. Confirm the authoritative production source for
-  per-account roles and administrator grants, then connect the account-aware
-  resolver and switcher to it. On the exact production-configured candidate,
-  verify the API origin, page roles, session scope, employer group isolation,
-  and access to claims, files, settings, contracts, and Analytics. Recheck
-  default Contract Portal page access and account-data restrictions for users
-  without an account. [Production pilot proposal](production-pilot-proposal.md)
+  Confirm Account1 and Evidium or approve replacement accounts. Approve each
+  account's business owner, named administrator and read-only analyst,
+  page grants including `employer-group`, and the source for account-scoped
+  role and admin grants. Identify the authoritative production claims-engine
+  registry and approve a distinct canonical `clientId` for each pilot account.
+  Connect the resolver and switcher to the approved grants. Verify the API
+  origin, roles, session scope, employer group isolation, and account-scoped
+  claims, files, settings, contracts, and Analytics on the exact production
+  candidate. Recheck default Contract Portal page access and account-data
+  restrictions for users without an account.
+  [Production pilot approvals](production-pilot-proposal.md#production-account-configuration-for-approval)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Verify ownership for existing employer groups, indexed claims,

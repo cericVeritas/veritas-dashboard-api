@@ -7,41 +7,46 @@ The approval tables below cover the proposed production accounts. The
 [production readiness checklist](README.md#production-readiness-checklist)
 tracks the remaining release gates.
 
-## Production verification on December 19, 2026 ET
+## Production verification on December 20, 2026 ET
 
-A temporary pre-release verifier used the approved private network path and
-a scoped read-only credential. TLS and read access to `veritas.accounts`,
-`veritas.users`, and `veritas.employerGroup` were confirmed. The production
-account catalogue contained two distinct records.
+A temporary pre-release verifier used the approved private network path to
+verify TLS and effective read-only access to `veritas.accounts`,
+`veritas.users`, and `veritas.employerGroup`. Both candidate account records
+were present. The verifier was removed after the check.
 
-| Production account record | `accounts._id` | Linked users | Linked employer groups | Page roles | Production claims-engine client |
-| --- | --- | ---: | ---: | --- | --- |
-| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | No linked user grants | Unverified |
-| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | No linked user grants | Unverified |
+| Production account record | `accounts._id` | Linked users | Scoped role grants | Linked employer groups | Production claims-engine `clientId` |
+| --- | --- | ---: | ---: | ---: | --- |
+| Account1 | `698c034512a93c6a01f60639` | 0 | 0 | 0 | Unverified |
+| Evidium | `6a5a3251c8349a1e56aac22a` | 0 | 0 | 0 | Unverified |
 
-The verifier checked `users.accountId` and `employerGroup.accountId` against
-both IDs using ObjectId and legacy string references. It found zero linked
-records, including scalar user memberships. The two account records are
-candidates pending business-owner confirmation and membership approval.
-Confirm what **Account1** represents before selecting it for a customer pilot.
+The production user model defines `users.accountId[]` as the account
+membership reference. The live probe checked both candidates using ObjectId,
+legacy string, and scalar references. Production sign-in reads
+`users.roles[]` as user-level roles. `employerGroup.accountId` identifies the
+owning account, and the group's `_users` and `_admins` arrays govern group
+membership and admin authority. The live check found zero account-scoped
+grants for either candidate and found no separate grant catalogue among the
+collections it checked. [Production user model](https://github.com/cericVeritas/veritas-dashboard-api/blob/56cb40fcc9c0425a1bd9652a4a0e3cc29b5ce5c7/models/UserModel.js#L67) ·
+[Production sign-in](https://github.com/cericVeritas/veritas-dashboard-api/blob/56cb40fcc9c0425a1bd9652a4a0e3cc29b5ce5c7/controllers/SecurityController.js#L145) ·
+[Employer Group model](https://github.com/cericVeritas/veritas-dashboard-api/blob/56cb40fcc9c0425a1bd9652a4a0e3cc29b5ce5c7/models/OrganizationModel.js#L44)
 
-The AWS inventory covered Step Functions in all 17 enabled regions in the
-connected account. It found only the staging claims-engine workflow. The
-known `f360-mxevyqmc-a` and `f360-mxevyqmc-b` configurations are synthetic
-staging partitions. No authoritative production client assignment was
-verified for either account record.
+The account records and their settings yielded zero claims-engine client ID
+references. Across the 17 enabled regions in the connected AWS account, the
+inventory identified the staging claims-engine workflow and registry. The
+`veritas-claims-evidium` bucket had zero entries under `config/clients/`,
+the engine's registry path. The authoritative production registry and both
+client assignments still need confirmation. [Claims-engine client registry lookup](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/S3TransferStore.java#L17)
 
 ## Production account configuration for approval
 
 Confirm the account display name and business owner for each candidate, or
-supply a replacement production `accounts._id`. The December 19 production
-verification found zero users or employer groups linked to either candidate.
-Production client assignments remain unverified.
+supply a replacement production `accounts._id`. The memberships, per-account
+role grants, and client IDs in this table are pending approval.
 
-| Candidate account | Production `accounts._id` | Business owner and pilot display name | Approved memberships | Approved employer groups | Production claims-engine `clientId` |
+| Candidate account | Production `accounts._id` | Business owner and pilot display name | Memberships and scoped role grants | Employer groups | Production claims-engine `clientId` |
 | --- | --- | --- | --- | --- | --- |
-| Account1 | `698c034512a93c6a01f60639` | Confirm which TPA this record represents and name its owner | Confirm administrator and read-only analyst | Confirm production group IDs or start empty | Confirm against production registry |
-| Evidium | `6a5a3251c8349a1e56aac22a` | Confirm pilot name and owner | Confirm administrator and read-only analyst | Confirm production group IDs or start empty | Confirm against production registry |
+| Account1 | `698c034512a93c6a01f60639` | Confirm which TPA this record represents and name its owner | Supply the administrator and read-only analyst and approve their Account1 grants | Confirm production group IDs or approve starting empty | Unverified. Supply the canonical ID from the production registry. |
+| Evidium | `6a5a3251c8349a1e56aac22a` | Confirm pilot name and owner | Supply the administrator and read-only analyst and approve their Evidium grants | Confirm production group IDs or approve starting empty | Unverified. Supply the canonical ID from the production registry. |
 
 ### User memberships and page roles
 
@@ -67,11 +72,11 @@ The analyst can view submissions, group records, and contracts and download
 authorized files. Account, team, claim upload, group-link, and rate writes
 require the active account's administrator authority and the applicable page
 grant. Confirm which administrator writes to enable after the initial read
-verification. Production `users.accountId[]` records account membership and
-`users.roles` records existing page roles. The current Mongo-backed
-pre-release resolver derives privileges from employer-group membership.
-The production candidate still needs to resolve the approved per-account
-roles and admin authority when a user signs in or switches accounts.
+verification. Approve the production collection and field layout that will
+store each user's per-account role grants and admin authority. The staged
+MongoDB resolver tested explicit grants for synthetic users. The production
+resolver and switcher must read the approved production grants for the
+selected account.
 
 ### Employer groups and claims-engine clients
 
@@ -165,11 +170,9 @@ candidate. A production isolation test needs two distinct TPA accounts.
 
 The December 18 read-only production check verified TLS and read access to
 `veritas.users` and `veritas.employerGroup`. It returned zero matches for
-the two sample group IDs and searched group names. That check preceded the
-December 19 account catalogue and membership verification above. The
-claims-engine and transaction stacks and the claims state machine identified in AWS account
-`788082721267` in `us-east-1` serve staging. The production claims-engine
-registry still needs confirmation.
+the two sample group IDs and searched group names. See the later
+[production account verification](#production-verification-on-december-20-2026-et)
+for the two current pilot candidates and registry findings.
 
 For the approved `accounts._id` values, verify their authorized
 `users.accountId[]` memberships, employer groups, and claims-engine client

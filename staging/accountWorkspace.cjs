@@ -38,7 +38,8 @@ function inputOf(event) {
   }
 }
 
-function createAccountWorkspace({ directory, directoryTable, workspaceTable, sendInvitation, assets, now = Date.now }) {
+function createAccountWorkspace({ directory, directoryTable, workspaceTable, sendInvitation, assets,
+  managedMembership, now = Date.now }) {
   const send = command => directory.send(command, { abortSignal: AbortSignal.timeout(5000) });
   const key = (accountId, recordKey) => ({ accountId: str(accountId), recordKey: str(recordKey) });
   const get = async (TableName, Key) => (await send(new GetItemCommand({ TableName, Key, ConsistentRead: true }))).Item;
@@ -86,6 +87,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
 
   // The staging directory contains synthetic users. Never return directory records to callers.
   const team = () => collect(ScanCommand, { TableName: directoryTable });
+  const managedFixture = () => failure(409, 'This test identity is managed by the staging MongoDB directory.');
   const memberView = (item, accountId) => {
     const user = recordOf(item);
     const membership = memberOf(user, accountId);
@@ -113,6 +115,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
         typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
       return failure(400, 'Enter the invited email and a valid password.');
     }
+    if (managedMembership?.owns(email)) return managedFixture();
     const inviteKey = key(accountId, 'INVITE#' + email);
     const emailKey = { email: str(email) };
     const [inviteItem, userItem] = await Promise.all([get(workspaceTable, inviteKey), get(directoryTable, emailKey)]);
@@ -173,6 +176,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
   async function inviteAnalyst(accountId, input, subject) {
     const email = emailOf(input);
     if (!validEmail(email)) return failure(400, 'Enter a valid email address.');
+    if (managedMembership?.owns(email)) return managedFixture();
     const inviteKey = key(accountId, 'INVITE#' + email);
     const [previous, userItem] = await Promise.all([
       get(workspaceTable, inviteKey), get(directoryTable, { email: str(email) }),
@@ -230,6 +234,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     const record = recordOf(item);
     const membership = memberOf(record, accountId);
     if (!membership || membership.role !== 'reader') return failure(404, 'Analyst unavailable.');
+    if (managedMembership?.owns(item.email.S)) return managedFixture();
     const memberships = record.memberships.map(entry => entry === membership ? { ...entry, active, roles: [...new Set(roles)] } : entry);
     await put(directoryTable, { email: item.email }, { ...record, memberships }, item);
     return result(200, { updated: true });
@@ -254,7 +259,10 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
       }
       if (!subject.canWrite) return failure(403, 'An account admin is required for this action.');
       if (method === 'GET' && resource === 'team' && !id) {
-        return result(200, { records: (await team()).map(item => memberView(item, accountId)).filter(Boolean) });
+        const [items, managed] = await Promise.all([team(), managedMembership?.listMembers(accountId) ?? []]);
+        const records = items.filter(item => !managedMembership?.owns(item.email.S))
+          .map(item => memberView(item, accountId)).filter(Boolean);
+        return result(200, { records: [...records, ...managed] });
       }
       if (method === 'GET' && resource === 'invitations' && !id) {
         return result(200, {

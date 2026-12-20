@@ -10,6 +10,11 @@ const SESSION = { issuer: 'fiducia360-staging', audience: 'fiducia360-staging-ap
 // Keep unknown accounts on the same password verification path.
 const UNKNOWN_ACCOUNT_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
+async function verifySessionLogin(record, password) {
+  const valid = await verifyPassword(password, record?.passwordHash ?? UNKNOWN_ACCOUNT_HASH, bcrypt.compare);
+  return valid && record?.active ? record : null;
+}
+
 function principal(record, organizationId, allowedClients, enableAccounts, claimIntakeEnabled) {
   if (!record?.active || !OBJECT_ID.test(record.id)) return null;
   const existingMemberships = Array.isArray(record.memberships) ? record.memberships : [];
@@ -42,7 +47,7 @@ function principal(record, organizationId, allowedClients, enableAccounts, claim
 }
 
 function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION,
-  enableAccounts = false, claimIntakeEnabled = true }) {
+  enableAccounts = false, claimIntakeEnabled = true, getLoginUser }) {
   async function sessionResponse(identifier, member) {
     const key = await getSigningKey();
     const token = jwt.sign({ email: identifier, org: member.organizationId }, key, {
@@ -91,9 +96,10 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     }
     const suppliedIdentifier = email.trim();
     const identifier = suppliedIdentifier.includes('@') ? suppliedIdentifier.toLowerCase() : suppliedIdentifier;
-    const record = identifier ? await getUser(identifier) : null;
-    const valid = await verifyPassword(password, record?.passwordHash ?? UNKNOWN_ACCOUNT_HASH, bcrypt.compare);
-    if (!valid || !record?.active) return res.status(401).json({ error: 'Invalid sign-in.' });
+    const record = identifier && getLoginUser
+      ? await getLoginUser(identifier, password)
+      : await verifySessionLogin(identifier ? await getUser(identifier) : null, password);
+    if (!record?.active) return res.status(401).json({ error: 'Invalid sign-in.' });
     const selection = org == null || org === '' ? undefined
       : typeof org === 'string' && OBJECT_ID.test(org) ? org.toLowerCase() : null;
     const member = principal(record, selection, allowedClients, enableAccounts, claimIntakeEnabled);
@@ -129,4 +135,4 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
   return { handle: serverless(app), authenticate };
 }
 
-module.exports = { createExpressSessions };
+module.exports = { createExpressSessions, verifySessionLogin };

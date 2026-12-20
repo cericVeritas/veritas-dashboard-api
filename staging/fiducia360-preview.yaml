@@ -35,7 +35,12 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '|[a-z0-9]+([.-][a-z0-9]+)+'
+  StagingMongoResolverArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-staging-mongo-membership$'
 Conditions:
+  StagingMongoEnabled: !Not [!Equals [!Ref StagingMongoResolverArn, '']]
   InvitationEmailEnabled: !Not [!Equals [!Ref InvitationMailDomain, '']]
 Resources:
   IdentityA:
@@ -195,7 +200,10 @@ Resources:
                 Resource: !GetAtt AccountWorkspace.Arn
               - Effect: Allow
                 Action: lambda:InvokeFunction
-                Resource: [!Ref ListingArn, !GetAtt Analytics.Arn]
+                Resource:
+                  - !Ref ListingArn
+                  - !GetAtt Analytics.Arn
+                  - !If [StagingMongoEnabled, !Ref StagingMongoResolverArn, !Ref 'AWS::NoValue']
               - Effect: Allow
                 Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
                 Resource: !GetAtt ContractRegistry.Arn
@@ -318,6 +326,7 @@ Resources:
         Variables:
           SESSION_SIGNING_SECRET: !Ref SessionSigningKey
           SESSION_DIRECTORY_TABLE: !Ref SessionDirectory
+          STAGING_MONGO_RESOLVER_ARN: !Ref StagingMongoResolverArn
           ACCOUNT_WORKSPACE_TABLE: !Ref AccountWorkspace
           INVITATION_MAIL_FROM: !If [InvitationEmailEnabled, !Sub 'invitations@${InvitationMailDomain}', '']
           INVITATION_PORTAL_ORIGIN: !Ref AmplifyOrigin

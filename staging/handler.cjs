@@ -11,17 +11,31 @@ const { dynamoContracts } = require('./dynamoContracts.cjs');
 const { InvalidContract } = require('./contractRegistry.cjs');
 const { claimsIntake } = require('./claimsIntake.cjs');
 const { claimsStorage } = require('./claimsStorage.cjs');
-const { createExpressSessions } = require('./expressSessions.cjs');
+const { createExpressSessions, verifySessionLogin } = require('./expressSessions.cjs');
 const { organizationClientMap, syntheticSessionUser } = require('./membership.cjs');
 const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs');
 
 const invocation = new LambdaClient();
 const directory = new DynamoDBClient();
+const mongoResolverArn = process.env.STAGING_MONGO_RESOLVER_ARN;
+const managedMembership = mongoResolverArn ? {
+  owns: require('./mongoAccountMembership.cjs').isMongoFixture,
+  async request(payload) {
+    const response = await invocation.send(new InvokeCommand({
+      FunctionName: mongoResolverArn, Payload: Buffer.from(JSON.stringify(payload)),
+    }), { abortSignal: AbortSignal.timeout(9000) });
+    if (response.FunctionError || !response.Payload) throw new Error('Staging MongoDB membership unavailable.');
+    return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
+  },
+  async listMembers(accountId) {
+    return (await this.request({ action: 'team', accountId })).records;
+  },
+} : null;
 const storage = claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE);
 const workspace = process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'mongodb' && process.env.ACCOUNT_WORKSPACE_TABLE
   ? require('./accountWorkspace.cjs').createAccountWorkspace({ directory,
     directoryTable: process.env.SESSION_DIRECTORY_TABLE, workspaceTable: process.env.ACCOUNT_WORKSPACE_TABLE,
-    sendInvitation: configuredInvitationSender(), assets: storage }) : null;
+    sendInvitation: configuredInvitationSender(), assets: storage, managedMembership }) : null;
 function configuredInvitationSender() {
   if (!process.env.INVITATION_MAIL_FROM) return undefined;
   const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
@@ -95,17 +109,27 @@ function createSessions() {
     throw new Error('Invalid synthetic portal membership configuration.');
   }
   const allowedClients = new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean));
+  async function fixtureUser(email) {
+    const response = await directory.send(new GetItemCommand({
+      TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
+    }), { abortSignal: AbortSignal.timeout(4000) });
+    return response.Item ? syntheticSessionUser(JSON.parse(response.Item.record.S), allowedClients) : null;
+  }
   return createExpressSessions({
     getSigningKey, allowedClients, enableAccounts: Boolean(workspace), claimIntakeEnabled,
     ...(process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' ? {
       session: { issuer: 'fiducia360-pre-release', audience: 'fiducia360-pre-release-api' },
     } : {}),
-    async getUser(email) {
-      const response = await directory.send(new GetItemCommand({
-        TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
-      }), { abortSignal: AbortSignal.timeout(4000) });
-      return response.Item ? syntheticSessionUser(JSON.parse(response.Item.record.S), allowedClients) : null;
+    async getUser(identifier, subjectId) {
+      if (!managedMembership?.owns(identifier)) return fixtureUser(identifier);
+      return (await managedMembership.request({ action: 'lookup', identifier, subjectId })).record;
     },
+    ...(managedMembership ? {
+      async getLoginUser(identifier, password) {
+        if (!managedMembership.owns(identifier)) return verifySessionLogin(await fixtureUser(identifier), password);
+        return (await managedMembership.request({ action: 'login', identifier, password })).record;
+      },
+    } : {}),
   });
 }
 

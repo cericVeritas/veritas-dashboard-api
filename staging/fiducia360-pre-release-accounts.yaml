@@ -262,6 +262,8 @@ Resources:
                         - !Sub 'cedar-analyst@${StagingInvitationInboxDomain}'
                         - !Sub 'harbor-membership-analyst@${StagingInvitationInboxDomain}'
                         - !Sub 'cedar-membership-analyst@${StagingInvitationInboxDomain}'
+                        - !Sub 'harbor-chrome-analyst@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-chrome-analyst@${StagingInvitationInboxDomain}'
                     'Null':
                       'ses:Recipients': 'false'
           - !Ref 'AWS::NoValue'

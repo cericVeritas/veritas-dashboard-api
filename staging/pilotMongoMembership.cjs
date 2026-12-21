@@ -7,7 +7,10 @@ const readerName = 'fiducia360_pilot_accounts_reader';
 const writerName = 'fiducia360_pilot_accounts_writer';
 const pilotInboxEmails = ['harbor-admin', 'harbor-analyst', 'cedar-admin', 'cedar-analyst']
   .map(localPart => localPart + '@pilot-inbox.staging-mail.fiducia360.io');
-const pilotAnalystEmails = ['harbor-membership-analyst', 'cedar-membership-analyst']
+const pilotAnalystEmails = [
+  'harbor-membership-analyst', 'cedar-membership-analyst',
+  'harbor-chrome-analyst', 'cedar-chrome-analyst',
+]
   .map(localPart => localPart + '@pilot-inbox.staging-mail.fiducia360.io');
 const switcherEmail = 'mongo-switcher@account-pilot.fiducia360.invalid';
 const isPilotAccountEmail = email => email === switcherEmail ||

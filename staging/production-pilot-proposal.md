@@ -5,8 +5,10 @@
 The isolated synthetic pilot passed the Chrome checks on December 19, 2026 ET.
 Calvin confirmed that the two existing production accounts are test records
 and that production has no onboarded users attached to an account. The
+[first customer pilot onboarding plan](#first-customer-pilot-onboarding-plan)
+starts with two new customer accounts. The
 [production readiness checklist](README.md#production-readiness-checklist)
-tracks the approvals and release gates for the first customer pilot.
+tracks the release gates.
 
 ## Production verification on December 20, 2026 ET
 
@@ -243,21 +245,83 @@ private access to `veritas.accounts`, `veritas.users`, and
 preflight checks. Provision any write access for invitations, membership
 administration, and group changes under separate approval.
 
-## Approval and verification
+## First customer pilot onboarding plan
 
-Use the [account approval tables](#production-account-configuration-for-approval)
-and record the pilot hostname for deployment. For the first rollout, verify
-sign-in and account-scoped reads before opening customer intake, delivery, or
-rate writes.
+Account1 and Evidium remain production test records. Create two new
+`veritas.accounts` records for the selected customers after approval. Each
+customer starts with one TPA administrator and one read-only analyst.
 
-In staging, verify onboarding with a synthetic admin and analyst, creating
-an employer group with 10 lives, accepting an invite, changing a member's
-account permissions, and grouping documents and claims under the correct
-employer. Confirm an account administrator can manage their own account
-and a reader can view only authorized data. Switch between two accounts
-with different permissions and verify that foreign group, team, claims,
-file, contract, and Analytics requests are denied. Verify default Contract
-Portal access for a user without an account.
+### Approval and verification
 
-The [production readiness checklist](README.md#release-blockers) tracks the
+| Decision | Confirmation needed before onboarding |
+| --- | --- |
+| Customer accounts | Customer TPA name and business owner for each slot, plus initial employer groups and covered lives or approval to start empty |
+| User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus any page-role exception and the default account for shared users |
+| Provisioning and sign-in | Account grant source, authorized first-admin provisioner, invitation sender and expiry, and the pilot signup and API origin |
+| Claims engine | Authoritative production registry, distinct canonical customer `clientId` values, and each client's configured intake, archive, and outbound destinations |
+
+Record the decisions in the [account approval tables](#production-account-configuration-for-approval)
+and rehearse the full sequence with synthetic accounts and inboxes on the
+production-configured candidate before creating live customer records or
+sending invitations.
+
+### Provisioning and invitation sequence
+
+Use the tested `users.accountGrants[]` layout as the proposed source for
+production grants. Each grant records the account ID, active status,
+access level, and page roles. Match grants to `users.accountId[]` and
+honor `users.defaultAccountId` only for an active membership. Resolve
+account authority from the selected grant and keep legacy `users.roles[]`
+outside account authorization.
+
+1. **Create the account records.** The authorized pilot provisioner creates
+   one record per approved customer and records the generated `accounts._id`
+   alongside its business owner. Create only the initial employer groups
+   in scope, using the new account ID as their parent. Confirm ownership
+   before linking any existing claim or document.
+2. **Register and verify routing.** The claims-engine owner assigns each
+   new account its approved production `clientId` and records the registry
+   configuration reference and version. Verify both client IDs resolve to
+   distinct customer partitions and their configured destinations. The
+   middleware resolves the client from the active account's server-side
+   mapping. Use that ownership check for submission intake, claim and
+   file reads, contracts, Analytics, and employer group links. Keep each
+   account's live intake and outbound delivery disabled until its smoke
+   checks and release approvals are complete.
+3. **Bootstrap the first administrator.** The approved provisioner issues
+   a single-use, expiring signup link for the named administrator of each
+   account. The tested staging invite flow issues analyst grants. Rehearse
+   the first-admin path and verify delivery from the approved sender before
+   using it with customers. On redemption, verify the invited identity,
+   then activate the account-scoped administrator grant from the invitation.
+   For an existing user, attach the grant to the verified user record and
+   preserve their other account grants. Record issuance and redemption
+   with the actor, account, and timestamp.
+4. **Invite the analyst.** After verifying access to the correct account,
+   each TPA administrator sends the approved analyst a signup link from
+   Team Members. Redemption activates that account's read-only grant.
+   Confirm the invitation expires and a redeemed link cannot be reused.
+   Apply the [approved page and operation grants](#user-memberships-and-page-roles)
+   to each membership. If the same user is approved for both accounts,
+   store two grants and set the approved default. Re-evaluate roles when
+   the active account changes.
+5. **Verify both accounts before enabling customer processing.** Check the
+   menus and direct links for both roles in each account. Confirm the admin
+   can create an employer group and manage team access, and the analyst can
+   view authorized data and download files while write requests are denied.
+   For an approved dual-account user, switch accounts and confirm that
+   roles and data follow the selected account. Use synthetic 837s in the
+   candidate to verify submissions, claim and file ownership, delivery of
+   the returned 837, any expected 999, and the exception report for a held
+   claim. Confirm Analytics totals for each mapping.
+   Check cross-account requests for claims, files, contracts, employer
+   groups, and team records. Verify that a user with no account can open
+   Contract Portal and receives no account data. Record results per account
+   before enabling approved customer intake, delivery, and rate writes.
+
+If a pilot needs to be paused after activation, disable its intake and
+delivery, revoke unused invitations, and suspend the affected grants.
+Keep the account's records and audit history for reconciliation. Use the
+[rollback checklist](README.md#rollback) for changes to hosting or API
+routing. The [release blockers](README.md#release-blockers) track the
 remaining release gates.

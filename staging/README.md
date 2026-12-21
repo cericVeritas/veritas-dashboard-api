@@ -240,7 +240,9 @@ passed on December 21 ET with account switching, per-account roles, and
 data isolation backed by the private pre-release directory. The follow-up
 [DocumentDB invitation and role checks](#documentdb-analyst-invitations-and-role-changes)
 verified delivery to both synthetic inboxes, signup, and role changes on
-existing sessions. The [release blockers](#release-blockers) include
+existing sessions. A [pre-release Chrome rehearsal](#harbor-and-cedar-chrome-rehearsal)
+verified signup and role isolation for both pilots after correcting the
+frontend API origin. The [release blockers](#release-blockers) include
 customer and mailbox approvals, the production grant source and claims-engine
 registry, and verification on the production-configured candidate.
 
@@ -730,6 +732,49 @@ synthetic analyst inboxes. Production was unchanged.
 [API invitation and role changes](https://github.com/cericVeritas/veritas-dashboard-api/commit/95dc0f5149f61fac206becd3254ba779c87df1b3) ·
 [Frontend invitation and role controls](https://github.com/cericVeritas/veritas-dashboard/commit/965ee41f0dba8b32f2768b7800a6c4c6da05fb5f)
 
+##### Harbor and Cedar Chrome rehearsal
+
+Verified December 21, 2026 ET in Chrome on the isolated pre-release site.
+Two fresh synthetic inbox addresses let both analysts redeem new links while
+preserving the accepted invitations from the earlier API rehearsal.
+[Hosted pre-release Employer Groups](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
+
+- [x] **Same-origin frontend.** The previous bundle picked up the local
+  development API URL `http://localhost:4444` from `.env`, which triggered
+  Chrome's local-network permission prompt during sign-in. The rebuilt
+  frontend sets `REACT_APP_VERITAS_API_URL` to an empty string before
+  loading the React build so the deployed app uses relative `/api/*`
+  requests on its own HTTPS origin. Use `npm run build:pre-release` from
+  the frontend repository to apply the same settings. Chrome sign-in and
+  signup succeeded through the pre-release API without granting browser
+  permissions.
+- [x] **Chrome signup and account scope.** Both TPA administrators sent
+  invitations from Team Members. Both messages arrived in the private
+  pre-release inbox. Both analysts opened their emailed links in Chrome,
+  saw the signup confirmation, and signed in to their own account. Each
+  saw only its own Employer Group. Each administrator's roster showed
+  its own analyst and accepted invitation.
+- [x] **Role isolation.** Cedar's administrator removed Contract Portal
+  access from the Cedar analyst. The menu item disappeared and the direct
+  link showed **Access unavailable**. The Harbor analyst retained Contract
+  Portal access and could view its own contract. Harbor's administrator
+  removed Analytics access from the Harbor analyst. The menu item
+  disappeared and the direct link showed **Access unavailable**. The
+  Cedar analyst could still open Analytics.
+- [x] **Restoration.** Follow-up API checks confirmed both analysts'
+  original page grants were restored, their invitations were recorded as
+  accepted, and foreign Employer Groups requests were denied.
+
+The site served revision `fiducia360-pre-release-pilot-team-chrome-mxy6`.
+The frontend ZIP SHA-256 was
+`196301335e2d161124e5c16dc4c2a28128ba243a0d413c478a3ea57fa8de55d6`.
+The middleware ZIP SHA-256 was
+`073963d454cdb44f0659585ec3dcc7134d9b7b72d8dc0f666a8a65d1cde32eae`.
+All 12 targeted membership and invitation tests passed. Production was
+unchanged.
+[Same-origin build](https://github.com/cericVeritas/veritas-dashboard/commit/ba77edd11a5cb590a50cbf03a05a3af0914fb9bd) ·
+[Chrome test inbox configuration](https://github.com/cericVeritas/veritas-dashboard-api/commit/02c86f35ae1ba5e7ddb51be4926e88597f2e41c4)
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs.
@@ -761,7 +806,7 @@ synthetic analyst inboxes. Production was unchanged.
   and redeem the links from those messages.
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles) ·
   [Admin and analyst inbox rehearsal](#customer-onboarding-real-inbox-evidence) ·
-  [DocumentDB analyst inbox rehearsal](#documentdb-analyst-invitations-and-role-changes)
+  [Chrome analyst signup rehearsal](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Production onboarding and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
   account and grant stores. Verify that the production resolver reads the
@@ -772,7 +817,8 @@ synthetic analyst inboxes. Production was unchanged.
   authorized access to claims, files, groups, contracts, settings, and
   Analytics. Recheck default Contract Portal page access and account-data
   restrictions for people without an account.
-  [Harbor and Cedar permission checks](#harbor-and-cedar-account-membership)
+  [Account switching checks](#harbor-and-cedar-account-membership) ·
+  [Chrome role checks](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -798,8 +844,10 @@ synthetic analyst inboxes. Production was unchanged.
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
   Assemble the production-configured release from pinned source, including the
   pre-release membership changes. Record the exact frontend, API, claims
-  workflow, and configuration versions. Verify the production routing and
-  direct links.
+  workflow, and configuration versions. Set the frontend API origin explicitly
+  during the build so the local development URL cannot become the default.
+  Verify same-origin routing on the production-configured artifact, including
+  Chrome sign-in, emailed signup links, and direct links.
   Retrieve and verify the production rollback bundle, record the deployed
   transaction stack and configuration, and rehearse restoring the full
   release in staging. [Candidate build evidence](#pilot-candidate-review)

@@ -15,6 +15,17 @@ Parameters:
     Type: String
     AllowedPattern: '^releases/[0-9a-f]{64}/submissions-list\.jar$'
 
+  CustomerOnboardingStaffIds:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([a-f0-9]{24}(,[a-f0-9]{24})*)?$'
+    Description: Dedicated synthetic staff user IDs for the optional onboarding page.
+  CustomerOnboardingClientIds:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([A-Za-z0-9_-]{1,64}(,[A-Za-z0-9_-]{1,64})*)?$'
+    Description: Reserved synthetic claims client IDs that are separate from the existing account fixtures.
+
 Mappings:
   FixtureClients:
     Accounts:
@@ -291,6 +302,8 @@ Resources:
           SESSION_SIGNING_SECRET: !Ref SigningKey
           SESSION_DIRECTORY_TABLE: !Ref Directory
           ACCOUNT_WORKSPACE_TABLE: !Ref Workspace
+          CUSTOMER_ONBOARDING_STAFF_IDS: !Ref CustomerOnboardingStaffIds
+          CUSTOMER_ONBOARDING_CLIENT_IDS: !Ref CustomerOnboardingClientIds
           FIXTURE_CLIENT_A: !FindInMap [FixtureClients, Accounts, A]
           FIXTURE_CLIENT_B: !FindInMap [FixtureClients, Accounts, B]
           CLAIMS_BUCKET: !Ref Files

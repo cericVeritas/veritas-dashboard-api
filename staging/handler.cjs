@@ -12,7 +12,7 @@ const { InvalidContract } = require('./contractRegistry.cjs');
 const { claimsIntake } = require('./claimsIntake.cjs');
 const { claimsStorage } = require('./claimsStorage.cjs');
 const { createExpressSessions, verifySessionLogin } = require('./expressSessions.cjs');
-const { organizationClientMap, syntheticSessionUser } = require('./membership.cjs');
+const { CLIENT_ID, organizationClientMap, syntheticSessionUser } = require('./membership.cjs');
 const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs');
 
 const invocation = new LambdaClient();
@@ -32,10 +32,29 @@ const managedMembership = mongoResolverArn ? {
   },
 } : null;
 const storage = claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE);
+const fixtureClients = [process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean);
+const onboardingStaff = new Set();
+const onboardingClients = new Set();
+if (process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' &&
+    process.env.FIDUCIA360_MEMBERSHIP_SOURCE === 'synthetic' && process.env.ACCOUNT_WORKSPACE_TABLE &&
+    process.env.CLAIMS_INTAKE_DISABLED === 'true' && process.env.CUSTOMER_ONBOARDING_STAFF_IDS &&
+    process.env.CUSTOMER_ONBOARDING_CLIENT_IDS) {
+  for (const id of process.env.CUSTOMER_ONBOARDING_STAFF_IDS.split(',')) {
+    if (!/^[a-f0-9]{24}$/.test(id)) throw new Error('Invalid onboarding staff identity.');
+    onboardingStaff.add(id);
+  }
+  for (const id of process.env.CUSTOMER_ONBOARDING_CLIENT_IDS.split(',')) {
+    if (!CLIENT_ID.test(id) || fixtureClients.includes(id) || onboardingClients.has(id)) {
+      throw new Error('Invalid or overlapping onboarding claims client.');
+    }
+    onboardingClients.add(id);
+  }
+}
+const canOnboard = id => onboardingStaff.has(id);
 const workspace = process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'mongodb' && process.env.ACCOUNT_WORKSPACE_TABLE
   ? require('./accountWorkspace.cjs').createAccountWorkspace({ directory,
     directoryTable: process.env.SESSION_DIRECTORY_TABLE, workspaceTable: process.env.ACCOUNT_WORKSPACE_TABLE,
-    sendInvitation: configuredInvitationSender(), assets: storage, managedMembership }) : null;
+    sendInvitation: configuredInvitationSender(), assets: storage, managedMembership, onboardingClients, canOnboard }) : null;
 function configuredInvitationSender() {
   if (!process.env.INVITATION_MAIL_FROM) return undefined;
   const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
@@ -108,7 +127,7 @@ function createSessions() {
   if (source !== 'synthetic' || !process.env.SESSION_DIRECTORY_TABLE) {
     throw new Error('Invalid synthetic portal membership configuration.');
   }
-  const allowedClients = new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean));
+  const allowedClients = new Set([...fixtureClients, ...onboardingClients]);
   async function fixtureUser(email) {
     const response = await directory.send(new GetItemCommand({
       TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
@@ -116,7 +135,7 @@ function createSessions() {
     return response.Item ? syntheticSessionUser(JSON.parse(response.Item.record.S), allowedClients) : null;
   }
   return createExpressSessions({
-    getSigningKey, allowedClients, enableAccounts: Boolean(workspace), claimIntakeEnabled,
+    getSigningKey, allowedClients, enableAccounts: Boolean(workspace), claimIntakeEnabled, canOnboard,
     ...(process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' ? {
       session: { issuer: 'fiducia360-pre-release', audience: 'fiducia360-pre-release-api' },
     } : {}),
@@ -166,7 +185,7 @@ exports.handler = async (event, context) => {
     const forbidden = () => send(403, { error: 'Your roles or organization membership do not allow this action.' });
 
     if (path === '/api/account/all' && method === 'GET') return send(200, subject.user.accounts ?? []);
-    if (workspace && path?.startsWith('/api/accounts/')) {
+    if (workspace && (path === '/api/customer-onboarding' || path?.startsWith('/api/accounts/'))) {
       const response = await workspace.handle(event, subject);
       if (response) return send(response.statusCode, response.body);
     }

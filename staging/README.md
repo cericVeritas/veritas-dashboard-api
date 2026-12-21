@@ -187,6 +187,38 @@ On December 17, 2026, the pre-release verifier retrieved its secret through
 the dedicated VPC endpoint and completed a TLS handshake with DocumentDB
 from the isolated subnet.
 
+## Customer onboarding rehearsal
+
+The redesigned portal exposes Customer Onboarding at
+`/admin/customer-onboarding` only to dedicated staff identities. Use the
+[isolated account stack](fiducia360-pre-release-accounts.yaml) with
+`REACT_APP_CLAIMS_ENGINE_ENABLED=true` and
+`REACT_APP_ACCOUNT_WORKSPACE_ENABLED=true` in the React build. Set
+`CustomerOnboardingStaffIds` to the immutable IDs of authorized synthetic
+staff users in the stack's session directory. Set
+`CustomerOnboardingClientIds` to preassigned synthetic claims client IDs
+reserved for this rehearsal. Use IDs distinct from both legacy fixture
+clients. The middleware requires the synthetic pre-release realm with
+claims intake disabled. The stack defaults leave onboarding disabled.
+
+A staff user chooses an available client and records the customer name
+and first administrator. The stack reserves that client for one new
+account. If issuing the invitation fails, retry from the customer row
+to reuse the account. In the isolated stack without email configured,
+use a synthetic `.invalid` address and the returned signup link. After
+redemption, sign in with the invited account and send the read-only
+analyst invitation from Employer Groups → Team Members. Each recipient
+completes their profile before signing in.
+
+Run `node --test staging/test/customerOnboarding.test.cjs` from the API
+repo root to repeat the two-customer rehearsal. It uses the real API
+routing, signup, and Express sessions, with isolated in-memory AWS
+adapters and captured invitation emails. It checks profile creation,
+single-use links, failed-email retry, group and contract permissions,
+and cross-account denial for groups, claims, and artifact download links. The
+[production pilot proposal](production-pilot-proposal.md#first-customer-pilot-onboarding-plan)
+tracks approvals for live customer onboarding and routing.
+
 ## Production readiness checklist
 
 **The redesign release is on hold.** The production JWT hotfix and key rotation

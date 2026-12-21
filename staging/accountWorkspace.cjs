@@ -14,6 +14,9 @@ const ANALYST_ROLES = [
   FEATURE_ROLES.dashboard, FEATURE_ROLES.auditAndReprice, FEATURE_ROLES.analytics,
   FEATURE_ROLES.mapView, FEATURE_ROLES.contractPortal, FEATURE_ROLES.employerGroup,
 ];
+const PILOT_ANALYST_ROLES = ANALYST_ROLES.filter(role => role !== FEATURE_ROLES.mapView);
+const ONBOARDING_PATH = '/api/customer-onboarding';
+const ONBOARDING_PARTITION = 'CUSTOMER_ONBOARDING';
 const INVITE_LIFETIME = 7 * 24 * 60 * 60 * 1000;
 const SEND_RESERVATION_MS = 30_000;
 
@@ -39,7 +42,7 @@ function inputOf(event) {
 }
 
 function createAccountWorkspace({ directory, directoryTable, workspaceTable, sendInvitation, assets,
-  managedMembership, now = Date.now }) {
+  managedMembership, onboardingClients = new Set(), canOnboard = () => false, now = Date.now }) {
   const send = command => directory.send(command, { abortSignal: AbortSignal.timeout(5000) });
   const key = (accountId, recordKey) => ({ accountId: str(accountId), recordKey: str(recordKey) });
   const get = async (TableName, Key) => (await send(new GetItemCommand({ TableName, Key, ConsistentRead: true }))).Item;
@@ -123,7 +126,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     const tokenHash = digest(token);
     const matches = grant => grant?.tokenHash === tokenHash && grant.expiresAt > now();
     const invite = matches(record) ? record : matches(record?.pendingGrant) ? record.pendingGrant : null;
-    if (!invite || record.acceptedAt) {
+    if (!invite || record.acceptedAt || (invite.role === 'operator' && !onboardingClients.has(invite.clientId))) {
       return failure(400, 'This invitation is invalid or has expired.');
     }
     const user = recordOf(userItem);
@@ -141,7 +144,9 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     };
     const membership = {
       organizationId: accountId, organizationName: invite.accountName, clientId: invite.clientId,
-      role: 'reader', active: true, roles: ANALYST_ROLES,
+      role: invite.role === 'operator' ? 'operator' : 'reader', active: true,
+      roles: invite.role === 'operator' ? Object.values(FEATURE_ROLES)
+        : onboardingClients.has(invite.clientId) ? PILOT_ANALYST_ROLES : ANALYST_ROLES,
     };
     const memberships = [...(profile.memberships ?? []).filter(entry => entry.organizationId !== accountId), membership];
     await send(new TransactWriteItemsCommand({
@@ -173,8 +178,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     return result(id ? 200 : 201, { record });
   }
 
-  async function inviteAnalyst(accountId, input, subject) {
-    const email = emailOf(input);
+  async function issueInvitation({ accountId, email, accountName, clientId, role, invitedBy }) {
     if (!validEmail(email)) return failure(400, 'Enter a valid email address.');
     if (managedMembership?.owns(email)) return managedFixture();
     const inviteKey = key(accountId, 'INVITE#' + email);
@@ -183,12 +187,15 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     ]);
     if (memberOf(recordOf(userItem), accountId)) return failure(409, 'This user already belongs to the account.');
     const prior = recordOf(previous);
+    if (role === 'operator' && prior?.acceptedAt) return failure(409, 'The first administrator has already signed up.');
     const createdAt = now();
     const expiresAt = createdAt + INVITE_LIFETIME;
-    const accountName = subject.user.organization.name;
     const token = randomBytes(32).toString('hex');
-    const newGrant = { email, tokenHash: digest(token), createdAt, expiresAt, clientId: subject.clientId, accountName };
+    const newGrant = { email, tokenHash: digest(token), createdAt, expiresAt, clientId, accountName, role, invitedBy };
     if (!sendInvitation) {
+      if (role === 'operator' && !email.endsWith('.invalid')) {
+        return failure(503, 'Configure invitation email before using an administrator address outside the test domain.');
+      }
       // Existing staging deployments can still issue copyable invitations without a configured sender.
       await put(workspaceTable, inviteKey, newGrant, previous);
       return result(201, { invitation: inviteView(newGrant), token });
@@ -202,10 +209,10 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     await send(new PutItemCommand(reservation));
     let delivery;
     try {
-      delivery = await sendInvitation({ email, accountId, accountName, token, expiresAt });
+      delivery = await sendInvitation({ email, accountId, accountName, token, expiresAt, role });
     } catch {
       await put(workspaceTable, inviteKey, { ...beforeSend, emailStatus: 'Failed' }, reservation.Item);
-      console.warn('Fiducia360 staging analyst invitation email could not be sent');
+      console.warn('Fiducia360 staging invitation email could not be sent');
       return failure(502, 'The invitation email could not be sent. Check the address and try again.');
     }
     let invite = { ...newGrant, emailStatus: 'Sent', messageId: delivery.messageId };
@@ -224,6 +231,53 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
       invitation: inviteView(invite),
       ...(delivery.simulatorSignupUrl ? { simulatorSignupUrl: delivery.simulatorSignupUrl } : {}),
     });
+  }
+
+  async function onboard(event, subject) {
+    if (!onboardingClients.size) return failure(404, 'Customer onboarding is unavailable.');
+    if (!canOnboard(subject?.id)) return failure(403, 'Fiducia360 staff access is required.');
+    const method = event.requestContext.http.method;
+    if (method === 'GET') {
+      const rows = (await list(ONBOARDING_PARTITION, 'CLIENT#')).map(recordOf);
+      const accounts = await Promise.all(rows.filter(row => onboardingClients.has(row.clientId)).map(async row => {
+        const invitation = recordOf(await get(workspaceTable, key(row.accountId, 'INVITE#' + row.email)));
+        return { ...row, invitation: invitation ? inviteView(invitation) : null };
+      }));
+      return result(200, { accounts, availableClients: [...onboardingClients].filter(
+        clientId => !accounts.some(account => account.clientId === clientId),
+      ) });
+    }
+    if (method !== 'POST') return failure(405, 'Method unavailable.');
+
+    const input = inputOf(event);
+    const name = typeof input?.name === 'string' ? input.name.trim() : '';
+    const email = emailOf(input);
+    const clientId = input?.clientId;
+    if (!name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name) ||
+        !validEmail(email) || !onboardingClients.has(clientId)) {
+      return failure(400, 'Enter a customer name, an administrator email, and an approved claims client.');
+    }
+    if (managedMembership?.owns(email)) return managedFixture();
+    if (!sendInvitation && !email.endsWith('.invalid')) {
+      return failure(503, 'Configure invitation email before using an administrator address outside the test domain.');
+    }
+
+    const reservationKey = key(ONBOARDING_PARTITION, 'CLIENT#' + clientId);
+    const previous = recordOf(await get(workspaceTable, reservationKey));
+    if (previous && (previous.name !== name || previous.email !== email)) {
+      return failure(409, 'This claims client has already been assigned to a customer.');
+    }
+    const account = previous ?? {
+      accountId: randomBytes(12).toString('hex'), name, email, clientId, createdAt: now(), createdBy: subject.id,
+    };
+    if (!previous) await put(workspaceTable, reservationKey, account);
+
+    const invitation = await issueInvitation({
+      accountId: account.accountId, email, accountName: name, clientId, role: 'operator', invitedBy: subject.id,
+    });
+    return invitation.statusCode === 201
+      ? result(previous ? 200 : 201, { account, ...invitation.body })
+      : invitation;
   }
 
   async function updateAnalyst(accountId, id, input) {
@@ -245,6 +299,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     const path = event.rawPath;
     try {
       if (method === 'POST' && path === '/api/account-invitations/accept') return await accept(inputOf(event));
+      if (path === ONBOARDING_PATH) return await onboard(event, subject);
       const linked = await groupResources?.(event, subject);
       if (linked) return linked;
       const match = ROUTE.exec(path);
@@ -274,7 +329,8 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
         return await saveGroup(accountId, id, inputOf(event));
       }
       if (resource === 'invitations' && method === 'POST' && !id) {
-        return await inviteAnalyst(accountId, inputOf(event), subject);
+        return await issueInvitation({ accountId, email: emailOf(inputOf(event)),
+          accountName: subject.user.organization.name, clientId: subject.clientId, role: 'reader', invitedBy: subject.id });
       }
       if (resource === 'team' && method === 'PUT' && id) return await updateAnalyst(accountId, id, inputOf(event));
       return null;

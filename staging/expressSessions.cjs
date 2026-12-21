@@ -47,13 +47,18 @@ function principal(record, organizationId, allowedClients, enableAccounts, claim
 }
 
 function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION,
-  enableAccounts = false, claimIntakeEnabled = true, getLoginUser }) {
+  enableAccounts = false, claimIntakeEnabled = true, getLoginUser, canOnboard = () => false }) {
+  function view(member) {
+    return canOnboard(member.id) ? { ...member.user, permissions: {
+      ...member.user.permissions, onboardCustomers: true,
+    } } : member.user;
+  }
   async function sessionResponse(identifier, member) {
     const key = await getSigningKey();
     const token = jwt.sign({ email: identifier, org: member.organizationId }, key, {
       ...session, subject: member.id, algorithm: 'HS256', expiresIn: '45m',
     });
-    return { token, user: member.user };
+    return { token, user: view(member) };
   }
   async function authenticate(authorization) {
     const bearer = /^Bearer ([\w.-]{1,2048})$/i.exec(authorization ?? '');
@@ -109,7 +114,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
   app.post('/api/verifyToken', async (req, res) => {
     const member = await authenticate(req.get('Authorization'));
     if (!member) return res.status(401).json({ error: 'Sign in to continue.' });
-    return res.json({ user: member.user });
+    return res.json({ user: view(member) });
   });
   if (enableAccounts) app.post('/api/session/account', async (req, res) => {
     const subject = await authenticate(req.get('Authorization'));

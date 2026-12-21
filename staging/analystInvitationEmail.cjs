@@ -6,7 +6,9 @@ function createAnalystInvitationEmail({ from, portalOrigin, send }) {
     throw new Error('Invitation mail requires a staging HTTPS origin.');
   }
 
-  return async ({ email, accountId, accountName, token, expiresAt }) => {
+  return async ({ email, accountId, accountName, token, expiresAt, role }) => {
+    const title = role === 'operator' ? 'administrator' : 'analyst';
+    const recipientRole = role === 'operator' ? 'an administrator' : 'an analyst';
     const signup = new URL('/accept-invitation', portal);
     signup.hash = new URLSearchParams({ account: accountId, token }).toString();
     const signupUrl = signup.toString();
@@ -14,9 +16,9 @@ function createAnalystInvitationEmail({ from, portalOrigin, send }) {
       FromEmailAddress: from,
       Destination: { ToAddresses: [email] },
       Content: { Simple: {
-        Subject: { Data: 'Your Fiducia360 staging analyst invitation', Charset: 'UTF-8' },
+        Subject: { Data: 'Your Fiducia360 staging ' + title + ' invitation', Charset: 'UTF-8' },
         Body: { Text: { Data: [
-          'You have been invited to join ' + accountName + ' as an analyst in Fiducia360 staging.',
+          'You have been invited to join ' + accountName + ' as ' + recipientRole + ' in Fiducia360 staging.',
           '',
           'Accept your invitation: ' + signupUrl,
           '',

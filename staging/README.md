@@ -234,10 +234,13 @@ Both pilots passed the [real inbox rehearsal](#customer-onboarding-real-inbox-ev
 on December 20 ET. Four messages arrived in the private pre-release inbox,
 and all four recipients redeemed their signup links and passed the account
 isolation checks. The [pilot candidate review](#pilot-candidate-review)
-records the pinned builds and the December 21 ET permission and routing
-checks. The [release blockers](#release-blockers) include customer and
-mailbox approvals, the production claims-engine registry, and verification
-on the production-configured candidate.
+records the review baseline and staging routing checks. The
+[Harbor and Cedar membership rehearsal](#harbor-and-cedar-account-membership)
+passed on December 21 ET with account switching, per-account roles, and
+data isolation backed by the private pre-release directory. The
+[release blockers](#release-blockers) include customer and mailbox
+approvals, the production grant source and claims-engine registry, and
+verification on the production-configured candidate.
 
 ### Staging evidence
 
@@ -606,7 +609,7 @@ remained on job `0000000005`.
 
 ### Pilot candidate review
 
-Verified December 21, 2026 ET. The review package includes the portable
+The December 21, 2026 ET review baseline includes the portable
 same-origin frontend build from `09aeea5`, the pre-release middleware from
 `e28e248`, and the Java submissions-list package. The three deployed
 pre-release reference artifacts matched their Lambda code digests. The
@@ -632,6 +635,58 @@ portable frontend passed local direct-link checks.
   none. Production client assignments and end-to-end delivery still require
   verification on the production-configured candidate.
 
+#### Harbor and Cedar account membership
+
+Verified December 21, 2026 ET against the hosted isolated pre-release API.
+The private resolver reads `accounts` and `users` in the synthetic
+`fiducia360_pilot_accounts` DocumentDB database. It matches
+`users.accountId[]` to active `users.accountGrants[]` and uses
+`users.defaultAccountId` when the grant is active. The runtime database
+credential has only the `read` role on that database. The temporary
+bootstrap and its administrative secret grant were removed after seeding.
+Production was unchanged.
+[Resolver stack](fiducia360-pre-release-account-membership.yaml) ·
+[Hosted pre-release Employer Groups](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
+
+- [x] **Sign-in and account switching.** Each pilot's admin and analyst
+  signed in with one active membership. The shared test user defaulted to
+  Harbor as an administrator, switched to Cedar as a read-only analyst,
+  and switched back to Harbor. Effective page grants followed the
+  selected account, including access to Settings in Harbor. Requests to
+  switch into an unassigned account returned HTTP `403`.
+- [x] **Per-account permissions.** Each administrator saw the three
+  authorized members in its own Team Members roster. Both read-only
+  analysts could view their account's records and download its files.
+  Their group creation, team roster, contract creation and deactivation,
+  and group link-write requests returned HTTP `403`. The shared user's
+  Cedar session also rejected group and contract writes. Workspace invitation
+  attempts by admins for directory-managed accounts returned HTTP `409`.
+- [x] **Data isolation.** Each account saw its own submissions, 837
+  downloads, Employer Groups, linked claims and documents, contracts,
+  and dashboard totals. Administrators linked the
+  synthetic claims and uploaded and linked one document per account.
+  Both accounts downloaded their own seeded 837 and verified that the
+  linked document matched its upload. Direct foreign account routes returned
+  HTTP `403`. Foreign resource IDs supplied through an authorized account
+  path returned HTTP `404` for artifacts, documents, claim links,
+  contracts, and contract history.
+
+| Synthetic account | Pre-release claims-engine `clientId` | Priced claims | Billed | Savings |
+| --- | --- | ---: | ---: | ---: |
+| Harbor Benefits TPA | `onboard-harbor-inbox-mxwro0oa` | 1 | $125.00 | $75.00 |
+| Cedar Claims TPA | `onboard-cedar-inbox-mxwro0oa` | 1 | $280.00 | $168.00 |
+
+The hosted site served revision
+`fiducia360-pre-release-account-membership-mxxb0717`. The deployed
+middleware ZIP SHA-256 was
+`8edf9cc820fcabc17653805eced1a94c6ad1a1119cab9c2928f063219df436c4` and
+the hosted site ZIP SHA-256 was
+`38cd343c1182ddf3a291f14d9296e6fe31d0dfd739d63c285d82dd2241d6cff6`.
+All 34 backend and 35 frontend tests passed. This rehearsal used seeded
+claim results. Claims intake and outbound delivery stayed disabled.
+[API membership source](https://github.com/cericVeritas/veritas-dashboard-api/commit/0c74823b66d22a70153de2314828a598be64cefb) ·
+[Frontend team controls](https://github.com/cericVeritas/veritas-dashboard/commit/03bc0b9390105560a71cca39063530bdeffb43cc)
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs.
@@ -649,10 +704,13 @@ portable frontend passed local direct-link checks.
   or delivery. [Client mapping approvals](production-pilot-proposal.md#employer-groups-and-claims-engine-clients)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
-  permissions. Verify ownership for existing employer groups, indexed claims,
-  and private documents before carrying their links into the pilot. Recheck
-  group-level reads, link writes, and document downloads across two approved
-  accounts with administrator and read-only users.
+  permissions. Approve and implement the production write path for
+  invitations and role grants. The isolated resolver served a read-only team
+  directory for Harbor and Cedar. Verify ownership for existing employer
+  groups, indexed claims, and private documents before carrying their links
+  into the pilot. Recheck group-level reads, link writes, and document
+  downloads across two approved accounts with administrator and read-only
+  users.
 - [ ] **Production pilot mailbox approval and delivery.** Confirm the four
   work mailboxes, one administrator and one analyst for each TPA. Confirm
   the production sender, sending region, and HTTPS signup origin. On the
@@ -662,13 +720,14 @@ portable frontend passed local direct-link checks.
   [Real inbox rehearsal results](#customer-onboarding-real-inbox-evidence)
 - [ ] **Production onboarding and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
-  account and grant stores. Recheck invitation expiry, single-use
-  redemption, per-account roles, session scope, cross-account denial,
-  and staff restrictions for both customer roles on the production-configured
-  candidate. Confirm authorized access to claims, files, groups, contracts,
-  settings, and Analytics. Recheck default Contract Portal page access
-  and account-data restrictions for people without an account.
-  [Candidate permission checks](#pilot-candidate-review)
+  account and grant stores. Verify that the production resolver reads the
+  approved scoped grants for the selected account. Recheck invitation
+  expiry, single-use redemption, per-account roles, session scope,
+  cross-account denial, and staff restrictions for both customer roles on the
+  production-configured candidate. Confirm authorized access to claims,
+  files, groups, contracts, settings, and Analytics. Recheck default Contract
+  Portal page access and account-data restrictions for people without an account.
+  [Harbor and Cedar permission checks](#harbor-and-cedar-account-membership)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -692,9 +751,10 @@ portable frontend passed local direct-link checks.
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
-  Use the pinned review artifacts to assemble the production-configured
-  release and record the exact frontend, API, claims workflow, and
-  configuration versions. Verify the production routing and direct links.
+  Assemble the production-configured release from pinned source, including the
+  pre-release membership changes. Record the exact frontend, API, claims
+  workflow, and configuration versions. Verify the production routing and
+  direct links.
   Retrieve and verify the production rollback bundle, record the deployed
   transaction stack and configuration, and rehearse restoring the full
   release in staging. [Candidate build evidence](#pilot-candidate-review)

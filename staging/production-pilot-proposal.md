@@ -1,6 +1,6 @@
 # Fiducia360 production pilot proposal
 
-**Production pilot account configuration pending approval**
+**Pilot candidate prepared for review. Production configuration and release approval are pending.**
 
 The isolated synthetic pilot passed the Chrome checks on December 19, 2026 ET.
 Calvin confirmed that the two existing production accounts are test records
@@ -40,6 +40,53 @@ inventory identified the staging claims-engine workflow and registry. The
 the engine's registry path. The authoritative production registry and the
 client assignments for the first customer pilot remain open. [Claims-engine client registry lookup](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/S3TransferStore.java#L17)
 
+## Pilot candidate verification on December 21, 2026 ET
+
+The review package contains a portable frontend build from
+`09aeea535fd7ccc13b60570fe80de6915d901a28`, the deployed pre-release
+middleware from `e28e24865096815e2bb2e3d0eb3e178d2672d388`, and the
+deployed Java submissions-list package. The pre-release infrastructure
+and checklist baseline is `32f6f23a912836958db9a5b517858a3963daa939`.
+The portable frontend uses relative API requests and passed local SPA
+direct-link checks. Serve the production pilot frontend and its
+`/api/*` routes from the approved HTTPS origin.
+[Frontend source](https://github.com/cericVeritas/veritas-dashboard/commit/09aeea535fd7ccc13b60570fe80de6915d901a28) ·
+[Middleware source](https://github.com/cericVeritas/veritas-dashboard-api/commit/e28e24865096815e2bb2e3d0eb3e178d2672d388) ·
+[Infrastructure baseline](https://github.com/cericVeritas/veritas-dashboard-api/commit/32f6f23a912836958db9a5b517858a3963daa939)
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Portable `fiducia360-pilot-frontend.zip` | `c256a9b191f185fdf4f4a4e40f993e5203d3eedda84c1f126f407faafc0f01ec` |
+| Hosted pre-release frontend ZIP | `4c990019d7a744b3e1ce8602ccb7fddb9e1d3eeafb27d398d530e830bd15ceb2` |
+| `reference-middleware.zip` | `744246d3b570aea00515f83d5d88f970027e645eb723aa39914bc886457e257d` |
+| `reference-submissions-list.jar` | `a88b2b77b19b57f9c4249776443848aee5e797fa9bb255ccb700e6a8923a8f2c` |
+
+All three pre-release reference digests matched the deployed Lambda code.
+The hosted site served the pinned frontend revision and sent `/api/*`
+to the account-aware pre-release middleware. The middleware called the
+private Java listing Lambda and used the isolated S3 claims bucket.
+The pre-release transaction table's `RecentSubmissions` index was active.
+[Isolated pre-release portal](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/claims/submissions)
+
+| Check | Verified result |
+| --- | --- |
+| Harbor and Cedar account permissions | Both administrators and both analysts signed in. Each had one active membership. The API denied foreign group and submission requests, unauthorized account switches, and staff onboarding. Analysts could read their own records. The API denied their group creation, team access, and contract writes. |
+| Account switching | An approved synthetic user switched from administrator in fixture A to read-only analyst in fixture B and back. The effective permissions followed the selected account. |
+| Claims reads and downloads | The API returned only each seeded partition's submissions for `fiducia-prerelease-a` and `fiducia-prerelease-b`. An authorized reader downloaded the owner's synthetic 837 from each partition. Foreign organization routes returned `403`. A foreign file requested through the reader's own account returned `404`. Claim uploads returned `403` with isolated intake disabled. |
+| Staging workflow routing | The active `veritas-claims-engine-staging` workflow had definition SHA-256 `a52f42c15c508f5d1965ae19684611ac317168f89d547ff72ad5845a8f27518f` for its canonical JSON. Existing outputs under the distinct staging test clients `f360-mxevyqmc-a` and `f360-mxevyqmc-b` included a returned 837 and an exception report for each. A had 999 enabled and a published 999. B had 999 disabled and its listed artifacts contained none. |
+| Production routing inventory | Amplify `dev` still reported job `5`. The current `us-east-1` workflow inventory identified the staging claims engine, and the checked `veritas-claims-evidium` bucket still had zero client configurations. The production registry and two distinct client assignments require confirmation. |
+
+The staged MongoDB account resolver accepts fixture identities. The
+middleware's production MongoDB path uses a different membership
+resolver, and account switching and staff onboarding currently rely on
+the isolated workspace. Before activating the pilot, connect those
+routes to the approved production account, grant, and workspace stores.
+Run the permission and routing checks again with the approved pilot
+configuration. Keep intake, outbound delivery, and customer invitations
+gated by [release approval](README.md#release-blockers).
+[Middleware membership and workspace selection](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/handler.cjs#L35) ·
+[Fixture resolver](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/mongoAccountMembership.cjs#L5)
+
 ## Production account configuration for approval
 
 Select two customer TPA accounts and confirm each account's display name and
@@ -53,18 +100,25 @@ onboard the named users, and record each account's claims-engine mapping.
 
 ### User memberships and page roles
 
-For initial onboarding, supply the existing production `users._id` for a
-user who will receive an account membership or the work email to invite.
-Confirm the account, access level, and any page-grant exceptions. Identify
-the default account for any user authorized on both accounts. Record a separate
+Confirm the named person's work mailbox for each of the four signup
+invitations. Include the production `users._id` if the recipient already
+has a Fiducia360 profile. Confirm any page-grant exceptions and the
+default account for anyone authorized on both accounts. Record a separate
 grant for each account so a user's admin rights follow the active account.
 
-| Proposed pilot slot | Assignment | Existing `users._id` or invite work email | Page-grant exceptions | Default account if shared |
+| Proposed pilot slot | Assignment | Name and work mailbox to confirm | Existing `users._id` if applicable | Page-grant exceptions |
 | --- | --- | --- | --- | --- |
-| Customer pilot A | TPA administrator | Confirm | Confirm any | Confirm if applicable |
-| Customer pilot A | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
-| Customer pilot B | TPA administrator | Confirm | Confirm any | Confirm if applicable |
-| Customer pilot B | Read-only analyst | Confirm | Confirm any | Confirm if applicable |
+| Customer pilot A | TPA administrator | Pending confirmation | If applicable | Confirm any |
+| Customer pilot A | Read-only analyst | Pending confirmation | If applicable | Confirm any |
+| Customer pilot B | TPA administrator | Pending confirmation | If applicable | Confirm any |
+| Customer pilot B | Read-only analyst | Pending confirmation | If applicable | Confirm any |
+
+Confirm the sender address, sending AWS region, and HTTPS signup origin
+for the production pilot. The connected SES account in `us-east-1` is
+in the sandbox and its verified identities belong to staging. Verify
+that the approved mailboxes can receive from the selected sender, then
+repeat receipt and redemption on the production-configured candidate.
+[Pre-release inbox evidence](README.md#customer-onboarding-real-inbox-evidence)
 
 | Proposed role | Page grants matching the synthetic pilot |
 | --- | --- |
@@ -96,9 +150,11 @@ canonical `clientId` for each account. An AWS account and region with a stack
 name or a configuration location is enough to identify the registry. The
 proposed mapping uses one distinct client ID per pilot account, matching the
 tested pre-release structure. Identify every partition if an account requires
-several. That assignment needs verification before customer routing. Claims,
-files, contracts, submission listing, and Analytics must resolve ownership
-from the same mapping.
+several. For each approved client, confirm its intake protocol and folder,
+archive destination, and outbound destinations for the returned 837, 999
+when expected, and exception report. Claims, files, contracts, submission
+listing, and Analytics must resolve ownership from the same mapping.
+Verify the production assignment and paths before enabling customer routing.
 
 The Veritas and Adroit sample groups both point to the same local Connexure
 account. The staging and synthetic pre-release client IDs are test
@@ -236,10 +292,10 @@ verified separate-origin hosting and two-account isolation with synthetic
 records. Repeat sign-in, switching, and isolation on the exact candidate
 using the approved production account grants and client mappings.
 
-Use the tested frontend `bc8b8339fc7a085ea571327f80571d29fe4891cd` and the
-account-aware pre-release API and infrastructure changes in
-`b42430fc584c4fafe87cda3abfe7ee4ef9a43827` as reference. Record the exact
-commits and artifact checksums for the production-configured candidate. Confirm
+Use the [verified candidate artifacts](#pilot-candidate-verification-on-december-21-2026-et)
+as the review baseline. Record the exact artifacts and configuration
+after connecting the approved production membership and claims-engine
+sources. Confirm
 private access to `veritas.accounts`, `veritas.users`, and
 `veritas.employerGroup` with the approved read-only credential for
 preflight checks. Provision any write access for invitations, membership
@@ -290,9 +346,10 @@ outside account authorization.
    checks and release approvals are complete.
 3. **Bootstrap the first administrator.** The approved provisioner issues
    a single-use, expiring signup link for the named administrator of each
-   account. The tested staging invite flow issues analyst grants. Rehearse
-   the first-admin path and verify delivery from the approved sender before
-   using it with customers. On redemption, verify the invited identity,
+   account. Both administrator and analyst invitations passed in isolated
+   pre-release. Recheck delivery from the approved production pilot sender
+   on the production-configured candidate before sending customer invites.
+   On redemption, verify the invited identity,
    then activate the account-scoped administrator grant from the invitation.
    For an existing user, attach the grant to the verified user record and
    preserve their other account grants. Record issuance and redemption

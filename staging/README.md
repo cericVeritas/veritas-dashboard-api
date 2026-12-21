@@ -233,10 +233,11 @@ passed for Harbor Benefits TPA and Cedar Claims TPA on December 20 ET.
 Both pilots passed the [real inbox rehearsal](#customer-onboarding-real-inbox-evidence)
 on December 20 ET. Four messages arrived in the private pre-release inbox,
 and all four recipients redeemed their signup links and passed the account
-isolation checks. The [release blockers](#release-blockers) track customer
-approvals, production membership and claims routing, and verification on
-the production-configured candidate, including delivery to the approved
-pilot mailboxes.
+isolation checks. The [pilot candidate review](#pilot-candidate-review)
+records the pinned builds and the December 21 ET permission and routing
+checks. The [release blockers](#release-blockers) include customer and
+mailbox approvals, the production claims-engine registry, and verification
+on the production-configured candidate.
 
 ### Staging evidence
 
@@ -603,40 +604,71 @@ assignments for the first customer pilot remain open. The temporary verifier was
 remained on job `0000000005`.
 [Production pilot source evidence](production-pilot-proposal.md#production-verification-on-december-20-2026-et)
 
+### Pilot candidate review
+
+Verified December 21, 2026 ET. The review package includes the portable
+same-origin frontend build from `09aeea5`, the pre-release middleware from
+`e28e248`, and the Java submissions-list package. The three deployed
+pre-release reference artifacts matched their Lambda code digests. The
+portable frontend passed local direct-link checks.
+[Candidate revisions and checksums](production-pilot-proposal.md#pilot-candidate-verification-on-december-21-2026-et)
+
+- [x] **Account permissions.** Both Harbor and Cedar administrators and
+  analysts signed in with one active membership each. The isolated API
+  denied cross-account group and submission reads, unauthorized account
+  switching, and staff onboarding access. Analysts could read their own
+  records. The API denied analyst group creation, team access, and contract
+  writes. A dual-account fixture switched from administrator in A to
+  read-only analyst in B and back with the corresponding permissions.
+- [x] **Claims reads and downloads.** The isolated API used the Java listing
+  Lambda and active `RecentSubmissions` index. Each seeded partition listed
+  its own submissions and served its own synthetic 837. Cross-account
+  routes returned `403`, and a foreign file requested through the caller's
+  own account returned `404`. Isolated claims intake was disabled.
+- [x] **Staging workflow routing.** Verified the active staging workflow
+  definition and existing outputs for two distinct test clients. Both
+  client destinations contained an 837 and exception report. The test client
+  with 999 enabled had a 999, and the other client's listed outputs contained
+  none. Production client assignments and end-to-end delivery still require
+  verification on the production-configured candidate.
+
 ### Release blockers
 
-- [ ] **Production account membership, client mappings, and API routing.**
-  Select two customer TPA accounts and approve each business owner, named
-  administrator and read-only analyst, page grants including `employer-group`,
-  and the source for account-scoped role and admin grants. After approval,
-  provision the accounts and onboard those users. Identify the authoritative
-  production claims-engine registry and assign a distinct canonical `clientId`
-  to each customer pilot account. Connect the resolver and switcher to the
-  approved grants. Confirm the production intake, archive, and outbound
-  destinations for each mapping. Verify the API origin, roles, session scope,
-  employer group isolation, and account-scoped claims, files, settings,
-  contracts, and Analytics on the exact production candidate. Recheck default
-  Contract Portal page access and account-data restrictions for users without
-  an account.
-  [Production pilot approvals](production-pilot-proposal.md#production-account-configuration-for-approval)
+- [ ] **Customer pilot account approval.** Select two new customer TPAs.
+  Confirm each display name, business owner, named administrator and
+  read-only analyst, initial employer groups or an empty starting account,
+  and any page-grant exceptions. Approve the staff provisioner and the
+  source for production account-scoped role and admin grants.
+  [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
+- [ ] **Production claims-engine registry and routing.** Confirm the
+  authoritative registry and assign a distinct canonical `clientId`
+  to each approved customer. Confirm the intake protocol and folder,
+  archive destination, and outbound destinations for the returned 837,
+  expected 999, and exception report for each client. Verify those
+  mappings on the production-configured candidate before enabling intake
+  or delivery. [Client mapping approvals](production-pilot-proposal.md#employer-groups-and-claims-engine-clients)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Verify ownership for existing employer groups, indexed claims,
   and private documents before carrying their links into the pilot. Recheck
   group-level reads, link writes, and document downloads across two approved
   accounts with administrator and read-only users.
-- [ ] **Production pilot inbox delivery.** Configure the approved pilot
-  sender and signup origin on the production-configured candidate.
-  Confirm receipt of first-administrator and analyst invitations in
-  the approved pilot mailboxes, then redeem the links from those
-  messages. The private pre-release inbox check passed.
+- [ ] **Production pilot mailbox approval and delivery.** Confirm the four
+  work mailboxes, one administrator and one analyst for each TPA. Confirm
+  the production sender, sending region, and HTTPS signup origin. On the
+  production-configured candidate, verify receipt in the approved mailboxes
+  and redeem the links from those messages.
+  [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles) ·
   [Real inbox rehearsal results](#customer-onboarding-real-inbox-evidence)
-- [ ] **Production onboarding and permissions.** Approve the staff
-  provisioning authority and connect onboarding to the approved production
-  account and membership stores. Recheck invitation expiry, single-use
-  redemption, per-account role grants, cross-account denial, and staff
-  onboarding restrictions for both customer roles on the production-configured
-  candidate. [Chrome rehearsal results](#customer-onboarding-chrome-evidence)
+- [ ] **Production onboarding and permissions.** Connect the resolver,
+  switcher, onboarding routes, and workspace to the approved production
+  account and grant stores. Recheck invitation expiry, single-use
+  redemption, per-account roles, session scope, cross-account denial,
+  and staff restrictions for both customer roles on the production-configured
+  candidate. Confirm authorized access to claims, files, groups, contracts,
+  settings, and Analytics. Recheck default Contract Portal page access
+  and account-data restrictions for people without an account.
+  [Candidate permission checks](#pilot-candidate-review)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -660,12 +692,12 @@ remained on job `0000000005`.
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
-  Build the candidate from the verified frontend and API redesign commits and
-  a pinned claims workflow revision. Record the exact release artifacts and
-  configuration.
-  Verify the production routing and direct links. Retrieve and verify the
-  production rollback bundle, record the deployed transaction stack and
-  configuration, and rehearse restoring the full release in staging.
+  Use the pinned review artifacts to assemble the production-configured
+  release and record the exact frontend, API, claims workflow, and
+  configuration versions. Verify the production routing and direct links.
+  Retrieve and verify the production rollback bundle, record the deployed
+  transaction stack and configuration, and rehearse restoring the full
+  release in staging. [Candidate build evidence](#pilot-candidate-review)
 
 ### Deployment
 

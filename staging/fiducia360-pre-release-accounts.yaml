@@ -32,10 +32,18 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '^(https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com)?$'
-    Description: Isolated pre-release HTTPS origin for simulated invitation email. Leave empty to disable sending.
+    Description: Isolated pre-release HTTPS origin for invitation email. Leave empty to disable sending.
+  StagingInvitationInboxDomain:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(pilot-inbox\.staging-mail\.fiducia360\.io)?$'
+    Description: Dedicated receiving domain for the four isolated pilot email addresses.
 
 Conditions:
   StagingInvitationEmailEnabled: !Not [!Equals [!Ref StagingInvitationPortalOrigin, '']]
+  StagingRealInboxEmailEnabled: !And
+    - !Condition StagingInvitationEmailEnabled
+    - !Not [!Equals [!Ref StagingInvitationInboxDomain, '']]
 
 Mappings:
   FixtureClients:
@@ -188,7 +196,7 @@ Resources:
     Metadata:
       com.aws.cloudformation.Context:
         why: Lets the isolated account pilot exercise SES invitation sending from the approved staging identity.
-        must: Restrict the SES grant to the staging sender and Fiducia360 mailbox simulator recipients.
+        must: Restrict SES to the staging sender, the mailbox simulator, and the four isolated pilot inbox recipients when configured.
     Properties:
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -211,6 +219,30 @@ Resources:
                       'ses:FromAddress': invitations@staging-mail.fiducia360.io
                     'ForAllValues:StringLike':
                       'ses:Recipients': 'success+fiducia360-*@simulator.amazonses.com'
+                    'Null':
+                      'ses:Recipients': 'false'
+          - !Ref 'AWS::NoValue'
+        - !If
+          - StagingRealInboxEmailEnabled
+          - PolicyName: IsolatedPilotInboxEmail
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: ses:SendEmail
+                  # SES also authorizes the verified recipient identity in the sandbox.
+                  Resource:
+                    - !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/staging-mail.fiducia360.io'
+                    - !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${StagingInvitationInboxDomain}'
+                  Condition:
+                    StringEquals:
+                      'ses:FromAddress': invitations@staging-mail.fiducia360.io
+                    'ForAllValues:StringEquals':
+                      'ses:Recipients':
+                        - !Sub 'harbor-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'harbor-analyst@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-analyst@${StagingInvitationInboxDomain}'
                     'Null':
                       'ses:Recipients': 'false'
           - !Ref 'AWS::NoValue'

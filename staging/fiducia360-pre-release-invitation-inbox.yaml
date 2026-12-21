@@ -1,0 +1,131 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private SES receiving inbox for the four isolated Fiducia360 pre-release signup recipients.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: Capture real SMTP delivery so pilot signup links can be verified from received mail.
+    must: Add records only for the dedicated staging inbox subdomain and ingest mail only for its four synthetic recipients.
+
+Parameters:
+  HostedZoneId:
+    Type: String
+    AllowedPattern: '^Z[A-Z0-9]+$'
+  InboxDomain:
+    Type: String
+    AllowedPattern: '^pilot-inbox\.staging-mail\.fiducia360\.io$'
+
+Resources:
+  InboxIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref InboxDomain
+
+  InboxDns:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - Name: !Ref InboxDomain
+          Type: MX
+          TTL: '60'
+          ResourceRecords: [!Sub '10 inbound-smtp.${AWS::Region}.amazonaws.com.']
+        - Name: !GetAtt InboxIdentity.DkimDNSTokenName1
+          Type: CNAME
+          TTL: '60'
+          ResourceRecords: [!GetAtt InboxIdentity.DkimDNSTokenValue1]
+        - Name: !GetAtt InboxIdentity.DkimDNSTokenName2
+          Type: CNAME
+          TTL: '60'
+          ResourceRecords: [!GetAtt InboxIdentity.DkimDNSTokenValue2]
+        - Name: !GetAtt InboxIdentity.DkimDNSTokenName3
+          Type: CNAME
+          TTL: '60'
+          ResourceRecords: [!GetAtt InboxIdentity.DkimDNSTokenValue3]
+
+  Inbox:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Holds raw received test messages for an authorized verifier.
+        must: Block public access and expire mail containing signup links.
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireTestMail
+            Prefix: signup/
+            Status: Enabled
+            ExpirationInDays: 2
+            NoncurrentVersionExpiration: { NoncurrentDays: 1 }
+
+  SignupRuleSet:
+    Type: AWS::SES::ReceiptRuleSet
+    Properties:
+      RuleSetName: !Ref AWS::StackName
+
+  InboxPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Inbox
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: LimitSesDeliveryToSignupRule
+            Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: s3:PutObject
+            Resource: !Sub '${Inbox.Arn}/signup/*'
+            Condition:
+              StringEquals:
+                'aws:SourceAccount': !Ref AWS::AccountId
+                'aws:SourceArn': !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:receipt-rule-set/${SignupRuleSet}:receipt-rule/pilot-signup-mail'
+          - Sid: RequireTls
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt Inbox.Arn, !Sub '${Inbox.Arn}/*']
+            Condition:
+              Bool: { 'aws:SecureTransport': 'false' }
+
+  SignupMailRule:
+    Type: AWS::SES::ReceiptRule
+    DependsOn: [InboxPolicy, InboxDns]
+    Properties:
+      RuleSetName: !Ref SignupRuleSet
+      Rule:
+        Name: pilot-signup-mail
+        Enabled: true
+        ScanEnabled: true
+        TlsPolicy: Require
+        Recipients:
+          - !Sub 'harbor-admin@${InboxDomain}'
+          - !Sub 'harbor-analyst@${InboxDomain}'
+          - !Sub 'cedar-admin@${InboxDomain}'
+          - !Sub 'cedar-analyst@${InboxDomain}'
+        Actions:
+          - S3Action:
+              BucketName: !Ref Inbox
+              ObjectKeyPrefix: signup/
+
+Outputs:
+  InboxBucketName:
+    Value: !Ref Inbox
+  InboxDomain:
+    Value: !Ref InboxDomain
+  ReceiptRuleSetName:
+    Value: !Ref SignupRuleSet
+  ReceiptRuleName:
+    Value: pilot-signup-mail

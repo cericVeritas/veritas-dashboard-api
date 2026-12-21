@@ -230,11 +230,13 @@ passed with the deployed resolver. The [production pilot source check](#producti
 verified the membership model and both production test records. The
 [customer onboarding Chrome rehearsal](#customer-onboarding-chrome-evidence)
 passed for Harbor Benefits TPA and Cedar Claims TPA on December 20 ET.
-The [SES invitation rehearsal](#customer-onboarding-ses-evidence) recorded
-four accepted sends, four signup redemptions, and account isolation for
-both pilots. The [release blockers](#release-blockers) track real inbox
-delivery, customer approvals, production membership and claims routing,
-and verification on the production-configured candidate.
+Both pilots passed the [real inbox rehearsal](#customer-onboarding-real-inbox-evidence)
+on December 20 ET. Four messages arrived in the private pre-release inbox,
+and all four recipients redeemed their signup links and passed the account
+isolation checks. The [release blockers](#release-blockers) track customer
+approvals, production membership and claims routing, and verification on
+the production-configured candidate, including delivery to the approved
+pilot mailboxes.
 
 ### Staging evidence
 
@@ -512,8 +514,40 @@ each stored invitation had a unique SES message ID and redemption timestamp.
   invitation access, and contract writes for the analysts. It denied
   staff onboarding access for all four customer users.
 
-Real inbox delivery remains unverified. Customer intake and outbound
-claims delivery were disabled during the rehearsal.
+Customer intake and outbound claims delivery were disabled during the
+simulator rehearsal.
+
+### Customer onboarding real inbox evidence
+
+Verified December 20, 2026 ET. The approved sender
+`invitations@staging-mail.fiducia360.io` delivered all four invitations to
+`pilot-inbox.staging-mail.fiducia360.io`, the private inbox dedicated to
+isolated pre-release. Each received message ID matched its SES send
+record. The signup links were retrieved from those messages and redeemed.
+[Private inbox template](fiducia360-pre-release-invitation-inbox.yaml) ·
+[Pre-release sender permissions](fiducia360-pre-release-accounts.yaml)
+
+| Synthetic customer | Reserved pre-release claims-engine `clientId` | First administrator | Read-only analyst |
+| --- | --- | --- | --- |
+| Harbor Benefits TPA | `onboard-harbor-inbox-mxwro0oa` | Received, redeemed, signed in | Received, redeemed, signed in |
+| Cedar Claims TPA | `onboard-cedar-inbox-mxwro0oa` | Received, redeemed, signed in | Received, redeemed, signed in |
+
+- [x] **Redemption and membership.** All four recipients signed in after
+  redeeming their invitation. Each profile had exactly one active
+  membership with the expected account, claims-engine client, and role.
+  The API denied redemption under the wrong email or account and reuse
+  of a redeemed link.
+- [x] **Account isolation and read-only access.** Both administrators
+  created an employer group and sent their analyst invitation. The
+  analysts could list their own employer groups, submissions, and contracts.
+  The API denied cross-account group and submission reads, selection of
+  the other account at sign-in or through account switching, and analyst
+  group creation and contract writes. Staff onboarding was denied to
+  all four customer users.
+
+The isolated pre-release delivery check passed. Delivery to approved
+pilot mailboxes and authorization checks on the production-configured
+candidate remain release gates.
 
 ### Production JWT hotfix
 
@@ -591,11 +625,12 @@ remained on job `0000000005`.
   and private documents before carrying their links into the pilot. Recheck
   group-level reads, link writes, and document downloads across two approved
   accounts with administrator and read-only users.
-- [ ] **Real inbox delivery.** Configure the approved pilot sender and
-  signup origin on the production-configured candidate. Confirm that
-  first-administrator and analyst invitations arrive in an approved pilot
-  inbox and redeem the links from those messages.
-  [SES rehearsal results](#customer-onboarding-ses-evidence)
+- [ ] **Production pilot inbox delivery.** Configure the approved pilot
+  sender and signup origin on the production-configured candidate.
+  Confirm receipt of first-administrator and analyst invitations in
+  the approved pilot mailboxes, then redeem the links from those
+  messages. The private pre-release inbox check passed.
+  [Real inbox rehearsal results](#customer-onboarding-real-inbox-evidence)
 - [ ] **Production onboarding and permissions.** Approve the staff
   provisioning authority and connect onboarding to the approved production
   account and membership stores. Recheck invitation expiry, single-use
@@ -655,10 +690,10 @@ remained on job `0000000005`.
   without an account. Recheck account switching, page roles, scope, and rate
   permissions across two distinct approved accounts with an administrator
   and a read-only user.
-- [ ] Confirm real inbox receipt and redeem first-administrator and analyst
-  invitations for both approved accounts using the pilot mail path. Verify the
-  customer-to-client mappings and confirm the staff page is restricted to
-  authorized staff.
+- [ ] On the production-configured candidate, confirm delivery to the
+  approved pilot mailboxes and redeem first-administrator and analyst
+  invitations for both approved accounts. Verify the customer-to-client
+  mappings and confirm the staff page is restricted to authorized staff.
   Verify analyst write requests are denied by the API. Link an indexed claim
   and upload, link, and download a private document in Employer Groups.
   Verify that the second account's read, link, and download requests are denied.

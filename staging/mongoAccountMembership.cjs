@@ -21,9 +21,9 @@ function accountIds(record, accountClients) {
   return [...ids].filter(id => accountClients.has(id));
 }
 
-function resolveAccountSession(user, accounts, accountClients) {
+function resolveAccountSession(user, accounts, accountClients, acceptsIdentity = isMongoFixture) {
   const id = objectId(user?._id);
-  if (!id || user.active !== true || !isMongoFixture(user.email)) return null;
+  if (!id || user.active !== true || !acceptsIdentity(user.email)) return null;
   const grants = Array.isArray(user.accountGrants) ? user.accountGrants : [];
   const accountById = new Map(accounts.map(account => [objectId(account._id), account]));
   const memberships = accountIds(user, accountClients).flatMap(accountId => {
@@ -47,7 +47,8 @@ function resolveAccountSession(user, accounts, accountClients) {
   };
 }
 
-function mongoAccountMembershipDirectory({ loadConnection, accountClients, connect = openMembershipConnection }) {
+function mongoAccountMembershipDirectory({ loadConnection, accountClients, connect = openMembershipConnection,
+  acceptsIdentity = isMongoFixture }) {
   let connection;
   function database() {
     connection ??= loadConnection().then(connect).then(({ db }) => db).catch(error => {
@@ -59,7 +60,7 @@ function mongoAccountMembershipDirectory({ loadConnection, accountClients, conne
 
   async function getUser(email, { subjectId, withPassword = false } = {}) {
     const id = objectId(subjectId);
-    if (!isMongoFixture(email) || (subjectId !== undefined && !id)) return null;
+    if (!acceptsIdentity(email) || (subjectId !== undefined && !id)) return null;
     const db = await database();
     const user = await db.collection('users').findOne({
       email, active: true, ...(id ? { _id: new ObjectId(id) } : {}),
@@ -69,7 +70,7 @@ function mongoAccountMembershipDirectory({ loadConnection, accountClients, conne
     const accounts = ids.length ? await db.collection('accounts').find({
       _id: { $in: ids.map(accountId => new ObjectId(accountId)) },
     }, { projection: accountProjection, maxTimeMS: 3000 }).toArray() : [];
-    return resolveAccountSession(user, accounts, accountClients);
+    return resolveAccountSession(user, accounts, accountClients, acceptsIdentity);
   }
 
   async function listMembers(accountId) {
@@ -82,7 +83,7 @@ function mongoAccountMembershipDirectory({ loadConnection, accountClients, conne
       accountId: new ObjectId(accountId), active: true,
     }, { projection: userProjection, maxTimeMS: 3000 }).toArray();
     return users.flatMap(user => {
-      const profile = resolveAccountSession(user, [account], accountClients);
+      const profile = resolveAccountSession(user, [account], accountClients, acceptsIdentity);
       const membership = profile?.memberships[0];
       if (!membership) return [];
       return [{

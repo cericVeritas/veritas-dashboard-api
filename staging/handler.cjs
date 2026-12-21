@@ -17,17 +17,27 @@ const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs')
 
 const invocation = new LambdaClient();
 const directory = new DynamoDBClient();
-const mongoResolverArn = process.env.STAGING_MONGO_RESOLVER_ARN;
+const pilotResolverArn = process.env.PILOT_MONGO_RESOLVER_ARN;
+const stageResolverArn = process.env.STAGING_MONGO_RESOLVER_ARN;
+if (pilotResolverArn && (stageResolverArn || process.env.FIDUCIA360_SESSION_ENVIRONMENT !== 'pre-release' ||
+    process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'synthetic' || process.env.CLAIMS_INTAKE_DISABLED !== 'true')) {
+  throw new Error('The pilot membership resolver requires the isolated account workspace.');
+}
+const pilotScope = pilotResolverArn ? require('./pilotMongoMembership.cjs') : null;
+const pilotClients = pilotScope ? pilotScope.pilotAccountClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS) : new Map();
+const mongoResolverArn = pilotResolverArn || stageResolverArn;
 const managedMembership = mongoResolverArn ? {
-  owns: require('./mongoAccountMembership.cjs').isMongoFixture,
+  owns: pilotScope?.isPilotAccountEmail ?? require('./mongoAccountMembership.cjs').isMongoFixture,
+  ownsAccount: accountId => pilotClients.has(accountId),
   async request(payload) {
     const response = await invocation.send(new InvokeCommand({
       FunctionName: mongoResolverArn, Payload: Buffer.from(JSON.stringify(payload)),
     }), { abortSignal: AbortSignal.timeout(9000) });
-    if (response.FunctionError || !response.Payload) throw new Error('Staging MongoDB membership unavailable.');
+    if (response.FunctionError || !response.Payload) throw new Error('Account membership resolver unavailable.');
     return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
   },
   async listMembers(accountId) {
+    if (pilotScope && !this.ownsAccount(accountId)) return [];
     return (await this.request({ action: 'team', accountId })).records;
   },
 } : null;
@@ -128,11 +138,16 @@ function createSessions() {
     throw new Error('Invalid synthetic portal membership configuration.');
   }
   const allowedClients = new Set([...fixtureClients, ...onboardingClients]);
+  if ([...pilotClients.values()].some(client => !onboardingClients.has(client))) {
+    throw new Error('Pilot account grants must use the reserved pre-release claims partitions.');
+  }
   async function fixtureUser(email) {
     const response = await directory.send(new GetItemCommand({
       TableName: process.env.SESSION_DIRECTORY_TABLE, Key: { email: { S: email } }, ConsistentRead: true,
     }), { abortSignal: AbortSignal.timeout(4000) });
-    return response.Item ? syntheticSessionUser(JSON.parse(response.Item.record.S), allowedClients) : null;
+    const record = response.Item ? syntheticSessionUser(JSON.parse(response.Item.record.S), allowedClients) : null;
+    if (!record || !pilotScope) return record;
+    return { ...record, memberships: record.memberships.filter(member => !pilotClients.has(member.organizationId)) };
   }
   return createExpressSessions({
     getSigningKey, allowedClients, enableAccounts: Boolean(workspace), claimIntakeEnabled, canOnboard,

@@ -4,6 +4,7 @@ const { ObjectId } = require('mongodb');
 const bcrypt = require('bcryptjs');
 const { mongoAccountMembershipDirectory, resolveAccountSession } = require('../mongoAccountMembership.cjs');
 const { createHandler } = require('../stagingMongoMembership.cjs');
+const { isPilotAccountEmail, pilotAccountClients, switcherEmail } = require('../pilotMongoMembership.cjs');
 
 const a = '1'.repeat(24);
 const b = '2'.repeat(24);
@@ -88,4 +89,16 @@ test('private resolver validates credentials and removes password hashes from re
   assert.equal((await handler({ action: 'lookup', identifier: email, subjectId: uid })).record.passwordHash, undefined);
   assert.deepEqual(await handler({ action: 'login', identifier: email, password: 'wrong' }), { record: null });
   assert.deepEqual(await handler({ action: 'login', identifier: 'outside@example.invalid', password }), { record: null });
+});
+
+test('the isolated pilot uses an explicit identity set and two distinct client partitions', () => {
+  const pilotMap = pilotAccountClients(JSON.stringify({
+    [a]: 'onboard-harbor-inbox-example1', [b]: 'onboard-cedar-inbox-example1',
+  }));
+  assert.equal(resolveAccountSession(user, accounts, pilotMap, isPilotAccountEmail), null);
+  const profile = resolveAccountSession({ ...user, email: switcherEmail }, accounts, pilotMap, isPilotAccountEmail);
+  assert.deepEqual(profile.memberships.map(member => [member.organizationId, member.role]), [[b, 'reader'], [a, 'operator']]);
+  assert.throws(() => pilotAccountClients(JSON.stringify({
+    [a]: 'onboard-harbor-inbox-example1', [b]: 'production-client',
+  })));
 });

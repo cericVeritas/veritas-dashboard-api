@@ -90,7 +90,9 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
 
   // The staging directory contains synthetic users. Never return directory records to callers.
   const team = () => collect(ScanCommand, { TableName: directoryTable });
-  const managedFixture = () => failure(409, 'This test identity is managed by the staging MongoDB directory.');
+  const managedFixture = () => failure(409, 'This test identity is managed by the membership directory.');
+  const managedAccount = accountId => managedMembership?.ownsAccount?.(accountId) === true;
+  const managedAccountChange = () => failure(409, 'This account’s team is managed by the pilot membership directory.');
   const memberView = (item, accountId) => {
     const user = recordOf(item);
     const membership = memberOf(user, accountId);
@@ -118,6 +120,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
         typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
       return failure(400, 'Enter the invited email and a valid password.');
     }
+    if (managedAccount(accountId)) return managedAccountChange();
     if (managedMembership?.owns(email)) return managedFixture();
     const inviteKey = key(accountId, 'INVITE#' + email);
     const emailKey = { email: str(email) };
@@ -179,6 +182,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
   }
 
   async function issueInvitation({ accountId, email, accountName, clientId, role, invitedBy }) {
+    if (managedAccount(accountId)) return managedAccountChange();
     if (!validEmail(email)) return failure(400, 'Enter a valid email address.');
     if (managedMembership?.owns(email)) return managedFixture();
     const inviteKey = key(accountId, 'INVITE#' + email);
@@ -281,6 +285,7 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
   }
 
   async function updateAnalyst(accountId, id, input) {
+    if (managedAccount(accountId)) return managedAccountChange();
     const { active, roles } = input ?? {};
     if (typeof active !== 'boolean' || !Array.isArray(roles) ||
         roles.some(role => !ANALYST_ROLES.includes(role))) return failure(400, 'Invalid analyst access.');
@@ -314,6 +319,9 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
       }
       if (!subject.canWrite) return failure(403, 'An account admin is required for this action.');
       if (method === 'GET' && resource === 'team' && !id) {
+        if (managedAccount(accountId)) {
+          return result(200, { records: await managedMembership.listMembers(accountId), directoryManaged: true });
+        }
         const [items, managed] = await Promise.all([team(), managedMembership?.listMembers(accountId) ?? []]);
         const records = items.filter(item => !managedMembership?.owns(item.email.S))
           .map(item => memberView(item, accountId)).filter(Boolean);

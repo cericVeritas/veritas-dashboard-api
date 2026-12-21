@@ -7,7 +7,9 @@ const dynamo = new DynamoDBClient();
 const s3 = new S3Client();
 const clients = process.env.FIDUCIA360_MEMBERSHIP_SOURCE === 'mongodb'
     ? new Set(organizationClientMap(process.env.CLAIMS_ENGINE_ORGANIZATION_CLIENTS).values())
-    : new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B]);
+    : new Set([process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B,
+        ...(process.env.PILOT_MONGO_ACCOUNT_CLIENTS
+            ? require('./pilotMongoMembership.cjs').pilotAccountClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS).values() : [])]);
 const MAX_SUBMISSIONS = 200;
 const MAX_CLAIMS = 2500;
 const MAX_OBJECT_BYTES = 12 * 1024 * 1024;

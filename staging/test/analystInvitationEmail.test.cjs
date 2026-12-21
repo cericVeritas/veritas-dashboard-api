@@ -118,6 +118,31 @@ test('emails the account-specific single-use link and issues a read-only members
     [[accountA, 'fixture-a', 'reader']]);
 });
 
+test('directory-managed accounts read their roster from the resolver and deny local membership writes', async () => {
+  const roster = [{ id: 'pilot-reader', role: 'Analyst' }];
+  const workspace = createAccountWorkspace({
+    directory: { send() { throw new Error('The local directory should not be queried'); } },
+    directoryTable: 'directory',
+    workspaceTable: 'workspace',
+    managedMembership: {
+      owns: () => false,
+      ownsAccount: id => id === accountA,
+      async listMembers(id) { assert.equal(id, accountA); return roster; },
+    },
+  });
+  const request = (method, rawPath, body) => workspace.handle({
+    rawPath, requestContext: { http: { method } }, body: JSON.stringify(body),
+  }, subject);
+  assert.deepEqual(await request('GET', '/api/accounts/' + accountA + '/team'), {
+    statusCode: 200, body: { records: roster, directoryManaged: true },
+  });
+  assert.equal((await request('POST', '/api/accounts/' + accountA + '/invitations', { email: recipient })).statusCode, 409);
+  assert.equal((await request('PUT', '/api/accounts/' + accountA + '/team/' + accountB, { active: false, roles: [] })).statusCode, 409);
+  assert.equal((await request('POST', '/api/account-invitations/accept', {
+    accountId: accountA, email: recipient, token: 'f'.repeat(64), password: 'synthetic-password',
+  })).statusCode, 409);
+});
+
 test('denies invites across accounts and for analysts before requesting email delivery', async () => {
   const { invite, messages } = fixture();
   assert.equal((await invite(recipient, accountB)).statusCode, 403);

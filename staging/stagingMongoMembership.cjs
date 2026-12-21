@@ -17,10 +17,10 @@ function connectionSettings({ username, password, database }, endpoint) {
   };
 }
 
-function createHandler(directory) {
+function createHandler(directory, acceptsIdentity = isMongoFixture) {
   return async ({ action, identifier, subjectId, password, accountId } = {}) => {
     if (action === 'team') return { records: await directory.listMembers(accountId) };
-    if (!isMongoFixture(identifier)) return { record: null };
+    if (!acceptsIdentity(identifier)) return { record: null };
     if (action === 'lookup' && typeof subjectId === 'string') {
       const profile = await directory.getUser(identifier, { subjectId });
       if (!profile) return { record: null };

@@ -1,0 +1,199 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private read-only DocumentDB account grant resolver for the two isolated Fiducia360 pilots.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    why: Exercises accounts and users.accountGrants with the isolated Harbor and Cedar workspaces.
+    must: Use the dedicated pilot database and remove the bootstrap role after fixture verification.
+
+Parameters:
+  CodeBucket:
+    Type: String
+    AllowedPattern: '^fiducia360-pre-release-artifactbucket-[a-z0-9-]+$'
+  CodeKey:
+    Type: String
+    AllowedPattern: '^account-pilot-releases/[0-9a-f]{64}/middleware\.zip$'
+  RuntimeSubnet:
+    Type: AWS::EC2::Subnet::Id
+  RuntimeSecurityGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+  ClusterEndpoint:
+    Type: String
+    AllowedPattern: '^fiducia360-pre-release-pilot\.cluster-[a-z0-9]+\.us-east-1\.docdb\.amazonaws\.com$'
+  AccountClients:
+    Type: String
+    Description: The isolated Harbor and Cedar account IDs mapped to their reserved claims clients.
+  Bootstrap:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  ClusterAdminSecretArn:
+    Type: String
+    Default: ''
+  FixtureDirectoryName:
+    Type: String
+    AllowedPattern: '^fiducia360-pre-release-accounts-Directory-[A-Za-z0-9]+$'
+
+Conditions:
+  SeedFixtures: !Equals [!Ref Bootstrap, 'true']
+
+Resources:
+  ReaderSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/reader'
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"fiducia360_pilot_accounts_reader","database":"fiducia360_pilot_accounts"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  SwitcherSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${AWS::StackName}/switcher'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"mongo-switcher@account-pilot.fiducia360.invalid"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  ResolverLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}'
+      RetentionInDays: 14
+
+  ResolverRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Principal: { Service: lambda.amazonaws.com }
+      Policies:
+        - PolicyName: ReadPilotMembership
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ResolverLogs.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ReaderSecret
+              - Effect: Allow
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeSubnets
+                  - ec2:DeleteNetworkInterface
+                  - ec2:AssignPrivateIpAddresses
+                  - ec2:UnassignPrivateIpAddresses
+                Resource: '*'
+              - Effect: Deny
+                Action: [ec2:CreateNetworkInterface, ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+                Resource: '*'
+                Condition:
+                  ArnEquals:
+                    'lambda:SourceFunctionArn': !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}'
+
+  Resolver:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      Runtime: nodejs22.x
+      Handler: staging/pilotMongoMembership.handler
+      Role: !GetAtt ResolverRole.Arn
+      Code: { S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey }
+      Timeout: 12
+      MemorySize: 384
+      VpcConfig:
+        SubnetIds: [!Ref RuntimeSubnet]
+        SecurityGroupIds: [!Ref RuntimeSecurityGroup]
+      Environment:
+        Variables:
+          PILOT_MONGO_ENDPOINT: !Ref ClusterEndpoint
+          PILOT_MONGO_READER_SECRET: !Ref ReaderSecret
+          PILOT_MONGO_ACCOUNT_CLIENTS: !Ref AccountClients
+
+  SeedLogs:
+    Type: AWS::Logs::LogGroup
+    Condition: SeedFixtures
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-seed'
+      RetentionInDays: 7
+  SeedRole:
+    Type: AWS::IAM::Role
+    Condition: SeedFixtures
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Principal: { Service: lambda.amazonaws.com }
+      Policies:
+        - PolicyName: SeedSyntheticPilotMembership
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt SeedLogs.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref ReaderSecret, !Ref SwitcherSecret, !Ref ClusterAdminSecretArn]
+              - Effect: Allow
+                Action: dynamodb:BatchGetItem
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${FixtureDirectoryName}'
+                Condition:
+                  ForAllValues:StringEquals:
+                    'dynamodb:LeadingKeys':
+                      - harbor-admin@pilot-inbox.staging-mail.fiducia360.io
+                      - harbor-analyst@pilot-inbox.staging-mail.fiducia360.io
+                      - cedar-admin@pilot-inbox.staging-mail.fiducia360.io
+                      - cedar-analyst@pilot-inbox.staging-mail.fiducia360.io
+              - Effect: Allow
+                Action: [ec2:CreateNetworkInterface, ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+                Resource: '*'
+              - Effect: Deny
+                Action: [ec2:CreateNetworkInterface, ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+                Resource: '*'
+                Condition:
+                  ArnEquals:
+                    'lambda:SourceFunctionArn': !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-seed'
+  Seed:
+    Type: AWS::Lambda::Function
+    Condition: SeedFixtures
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-seed'
+      Runtime: nodejs22.x
+      Handler: staging/seedPilotAccountMembership.handler
+      Role: !GetAtt SeedRole.Arn
+      Code: { S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey }
+      Timeout: 45
+      MemorySize: 384
+      VpcConfig:
+        SubnetIds: [!Ref RuntimeSubnet]
+        SecurityGroupIds: [!Ref RuntimeSecurityGroup]
+      Environment:
+        Variables:
+          PILOT_MONGO_ENDPOINT: !Ref ClusterEndpoint
+          PILOT_MONGO_READER_SECRET: !Ref ReaderSecret
+          PILOT_MONGO_ACCOUNT_CLIENTS: !Ref AccountClients
+          PILOT_MONGO_ADMIN_SECRET: !Ref ClusterAdminSecretArn
+          PILOT_MONGO_SWITCHER_SECRET: !Ref SwitcherSecret
+          PILOT_FIXTURE_DIRECTORY: !Ref FixtureDirectoryName
+
+Outputs:
+  ResolverArn:
+    Value: !GetAtt Resolver.Arn
+  SwitcherSecretArn:
+    Value: !Ref SwitcherSecret
+  SeedArn:
+    Condition: SeedFixtures
+    Value: !GetAtt Seed.Arn

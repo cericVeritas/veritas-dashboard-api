@@ -237,10 +237,12 @@ isolation checks. The [pilot candidate review](#pilot-candidate-review)
 records the review baseline and staging routing checks. The
 [Harbor and Cedar membership rehearsal](#harbor-and-cedar-account-membership)
 passed on December 21 ET with account switching, per-account roles, and
-data isolation backed by the private pre-release directory. The
-[release blockers](#release-blockers) include customer and mailbox
-approvals, the production grant source and claims-engine registry, and
-verification on the production-configured candidate.
+data isolation backed by the private pre-release directory. The follow-up
+[DocumentDB invitation and role checks](#documentdb-analyst-invitations-and-role-changes)
+verified delivery to both synthetic inboxes, signup, and role changes on
+existing sessions. The [release blockers](#release-blockers) include
+customer and mailbox approvals, the production grant source and claims-engine
+registry, and verification on the production-configured candidate.
 
 ### Staging evidence
 
@@ -641,8 +643,8 @@ Verified December 21, 2026 ET against the hosted isolated pre-release API.
 The private resolver reads `accounts` and `users` in the synthetic
 `fiducia360_pilot_accounts` DocumentDB database. It matches
 `users.accountId[]` to active `users.accountGrants[]` and uses
-`users.defaultAccountId` when the grant is active. The runtime database
-credential has only the `read` role on that database. The temporary
+`users.defaultAccountId` when the grant is active. The sign-in and roster
+resolver credential has only the `read` role on that database. The temporary
 bootstrap and its administrative secret grant were removed after seeding.
 Production was unchanged.
 [Resolver stack](fiducia360-pre-release-account-membership.yaml) ·
@@ -659,8 +661,9 @@ Production was unchanged.
   analysts could view their account's records and download its files.
   Their group creation, team roster, contract creation and deactivation,
   and group link-write requests returned HTTP `403`. The shared user's
-  Cedar session also rejected group and contract writes. Workspace invitation
-  attempts by admins for directory-managed accounts returned HTTP `409`.
+  Cedar session also rejected group and contract writes. In this read-only
+  baseline, workspace invitations for directory-managed accounts returned
+  HTTP `409`. The follow-up below verified the DocumentDB write path.
 - [x] **Data isolation.** Each account saw its own submissions, 837
   downloads, Employer Groups, linked claims and documents, contracts,
   and dashboard totals. Administrators linked the
@@ -687,6 +690,46 @@ claim results. Claims intake and outbound delivery stayed disabled.
 [API membership source](https://github.com/cericVeritas/veritas-dashboard-api/commit/0c74823b66d22a70153de2314828a598be64cefb) ·
 [Frontend team controls](https://github.com/cericVeritas/veritas-dashboard/commit/03bc0b9390105560a71cca39063530bdeffb43cc)
 
+##### DocumentDB analyst invitations and role changes
+
+Verified December 21, 2026 ET through the hosted isolated pre-release API
+and private SES inbox. A separate writer records invitations in
+`fiducia360_pilot_accounts.analystInvitations` and applies scoped grants
+in `users.accountGrants[]`. Its database credential can read `accounts`
+and read, insert, and update `users` and `analystInvitations`. The temporary
+writer bootstrap and its administrative secret grant were removed.
+[DocumentDB writer stack](fiducia360-pre-release-account-membership.yaml) ·
+[Private inbox stack](fiducia360-pre-release-invitation-inbox.yaml)
+
+| Synthetic account | Invitation and signup | Role changes and account isolation |
+| --- | --- | --- |
+| Harbor Benefits TPA | The administrator sent the invitation. The analyst received it, redeemed it, and signed in. | Harbor's administrator changed, revoked, and restored the analyst's access. The analyst could read Harbor claims and groups. Cedar data and account switching were denied. |
+| Cedar Claims TPA | The administrator sent the invitation. The analyst received it, redeemed it, and signed in. | Cedar's administrator changed, revoked, and restored the analyst's access. The analyst could read Cedar claims and groups. Harbor data and account switching were denied. |
+
+- [x] **Single-use signup.** Both invitations were recorded as accepted
+  in DocumentDB, and each analyst had one active reader grant for the
+  inviting account. Attempts to redeem with the other email address,
+  under the other account, or a second time returned HTTP `400`.
+- [x] **Role enforcement on existing sessions.** Removing Contract Portal
+  access blocked contract reads with HTTP `403` and preserved Employer
+  Groups access. Revocation invalidated the existing scoped session.
+  Restoring the grant restored access. The other pilot's page roles
+  stayed the same, and the API denied attempts to edit its analyst.
+- [x] **Roster and invitation isolation.** Each administrator saw only
+  their account's roster and invitations. Analysts could read authorized
+  account data. The API rejected their invitation and contract writes.
+
+The hosted site served revision
+`fiducia360-pre-release-pilot-team-docdb-mxy5v920`. The middleware ZIP
+SHA-256 was
+`f259983c11ab19c3bfd69f22f324be3667d37e25cc2366b69edad72c9225daa2`,
+and the site ZIP SHA-256 was
+`d81fe253967a221d54348adfcff479af36bfe5160fc598bf4c9c1114546cdf62`.
+All 72 API and 36 frontend tests passed. The rehearsal used two approved
+synthetic analyst inboxes. Production was unchanged.
+[API invitation and role changes](https://github.com/cericVeritas/veritas-dashboard-api/commit/95dc0f5149f61fac206becd3254ba779c87df1b3) ·
+[Frontend invitation and role controls](https://github.com/cericVeritas/veritas-dashboard/commit/965ee41f0dba8b32f2768b7800a6c4c6da05fb5f)
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs.
@@ -705,28 +748,30 @@ claim results. Claims intake and outbound delivery stayed disabled.
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Approve and implement the production write path for
-  invitations and role grants. The isolated resolver served a read-only team
-  directory for Harbor and Cedar. Verify ownership for existing employer
-  groups, indexed claims, and private documents before carrying their links
-  into the pilot. Recheck group-level reads, link writes, and document
+  invitations and role grants, including the writer's database privileges.
+  Verify ownership for existing employer groups, indexed claims, and private
+  documents before carrying their links into the pilot. Recheck group-level
+  reads, link writes, and document
   downloads across two approved accounts with administrator and read-only
-  users.
+  users. [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
 - [ ] **Production pilot mailbox approval and delivery.** Confirm the four
   work mailboxes, one administrator and one analyst for each TPA. Confirm
   the production sender, sending region, and HTTPS signup origin. On the
   production-configured candidate, verify receipt in the approved mailboxes
   and redeem the links from those messages.
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles) ·
-  [Real inbox rehearsal results](#customer-onboarding-real-inbox-evidence)
+  [Admin and analyst inbox rehearsal](#customer-onboarding-real-inbox-evidence) ·
+  [DocumentDB analyst inbox rehearsal](#documentdb-analyst-invitations-and-role-changes)
 - [ ] **Production onboarding and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
   account and grant stores. Verify that the production resolver reads the
   approved scoped grants for the selected account. Recheck invitation
-  expiry, single-use redemption, per-account roles, session scope,
-  cross-account denial, and staff restrictions for both customer roles on the
-  production-configured candidate. Confirm authorized access to claims,
-  files, groups, contracts, settings, and Analytics. Recheck default Contract
-  Portal page access and account-data restrictions for people without an account.
+  expiry, single-use redemption, per-account role changes, revocation,
+  restoration, session scope, cross-account denial, and staff restrictions
+  for both customer roles on the production-configured candidate. Confirm
+  authorized access to claims, files, groups, contracts, settings, and
+  Analytics. Recheck default Contract Portal page access and account-data
+  restrictions for people without an account.
   [Harbor and Cedar permission checks](#harbor-and-cedar-account-membership)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal

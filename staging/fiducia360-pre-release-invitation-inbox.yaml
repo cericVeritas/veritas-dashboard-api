@@ -1,11 +1,11 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Private SES receiving inbox for the four isolated Fiducia360 pre-release signup recipients.
+Description: Private SES receiving inbox for the isolated Fiducia360 pre-release signup recipients.
 Metadata:
   AWSToolsMetrics:
     AWSAgentToolkit: aws-cloudformation@3
   com.aws.cloudformation.Context:
     why: Capture real SMTP delivery so pilot signup links can be verified from received mail.
-    must: Add records only for the dedicated staging inbox subdomain and ingest mail only for its four synthetic recipients.
+    must: Use the dedicated staging inbox subdomain and ingest mail only for explicitly listed synthetic recipients.
 
 Parameters:
   HostedZoneId:
@@ -115,6 +115,8 @@ Resources:
           - !Sub 'harbor-analyst@${InboxDomain}'
           - !Sub 'cedar-admin@${InboxDomain}'
           - !Sub 'cedar-analyst@${InboxDomain}'
+          - !Sub 'harbor-membership-analyst@${InboxDomain}'
+          - !Sub 'cedar-membership-analyst@${InboxDomain}'
         Actions:
           - S3Action:
               BucketName: !Ref Inbox

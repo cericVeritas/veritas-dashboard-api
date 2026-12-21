@@ -4,10 +4,14 @@ const { createHandler } = require('./stagingMongoMembership.cjs');
 
 const databaseName = 'fiducia360_pilot_accounts';
 const readerName = 'fiducia360_pilot_accounts_reader';
+const writerName = 'fiducia360_pilot_accounts_writer';
 const pilotInboxEmails = ['harbor-admin', 'harbor-analyst', 'cedar-admin', 'cedar-analyst']
   .map(localPart => localPart + '@pilot-inbox.staging-mail.fiducia360.io');
+const pilotAnalystEmails = ['harbor-membership-analyst', 'cedar-membership-analyst']
+  .map(localPart => localPart + '@pilot-inbox.staging-mail.fiducia360.io');
 const switcherEmail = 'mongo-switcher@account-pilot.fiducia360.invalid';
-const isPilotAccountEmail = email => email === switcherEmail || pilotInboxEmails.includes(email);
+const isPilotAccountEmail = email => email === switcherEmail ||
+  pilotInboxEmails.includes(email) || pilotAnalystEmails.includes(email);
 
 function pilotAccountClients(raw) {
   const mapping = organizationClientMap(raw);
@@ -19,8 +23,8 @@ function pilotAccountClients(raw) {
   return mapping;
 }
 
-function pilotConnection({ username, password, database }, endpoint) {
-  if (username !== readerName || database !== databaseName || typeof password !== 'string' || password.length < 32 ||
+function pilotConnection({ username, password, database }, endpoint, expectedUser = readerName) {
+  if (username !== expectedUser || database !== databaseName || typeof password !== 'string' || password.length < 32 ||
       !/^fiducia360-pre-release-pilot\.cluster-[a-z0-9]+\.us-east-1\.docdb\.amazonaws\.com$/.test(endpoint ?? '')) {
     throw new Error('Invalid isolated pilot membership connection settings.');
   }
@@ -37,6 +41,7 @@ exports.handler = async event => {
     handler ??= createHandler(mongoAccountMembershipDirectory({
       accountClients: pilotAccountClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS),
       acceptsIdentity: isPilotAccountEmail,
+      includeInactiveReaders: true,
       async loadConnection() {
         const secret = process.env.PILOT_MONGO_READER_SECRET;
         if (!/^arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:fiducia360-pre-release-account-membership\/reader-[A-Za-z0-9]+$/.test(secret ?? '')) {
@@ -55,4 +60,7 @@ exports.handler = async event => {
   }
 };
 
-Object.assign(exports, { databaseName, pilotAccountClients, pilotConnection, pilotInboxEmails, isPilotAccountEmail, switcherEmail });
+Object.assign(exports, {
+  databaseName, writerName, pilotAccountClients, pilotConnection, pilotInboxEmails,
+  pilotAnalystEmails, isPilotAccountEmail, switcherEmail,
+});

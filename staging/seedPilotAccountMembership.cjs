@@ -43,7 +43,8 @@ function pilotFixtures(rows, accountClients) {
   return { accounts: [...accounts.values()], users };
 }
 
-exports.handler = async () => {
+exports.handler = async event => {
+  if (event?.action === 'writer') return require('./bootstrapPilotMembershipWriter.cjs').bootstrapWriter();
   let admin;
   let reader;
   let phase = 'configuration';

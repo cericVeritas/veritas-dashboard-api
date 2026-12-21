@@ -143,6 +143,62 @@ test('directory-managed accounts read their roster from the resolver and deny lo
   })).statusCode, 409);
 });
 
+test('managed invitation and role endpoints delegate to the isolated writer without returning signup tokens', async () => {
+  const token = 'e'.repeat(64);
+  const actor = { ...subject, id: 'c'.repeat(24) };
+  const target = 'd'.repeat(24);
+  const calls = [];
+  const workspace = createAccountWorkspace({
+    directory: { send() { throw new Error('Managed writes must not reach DynamoDB'); } },
+    directoryTable: 'directory',
+    workspaceTable: 'workspace',
+    sendInvitation: async input => {
+      assert.equal(input.token, token);
+      assert.equal(input.accountId, accountA);
+      assert.equal(input.role, 'reader');
+      return { messageId: 'pilot-email' };
+    },
+    managedMembership: {
+      owns: () => false,
+      ownsAccount: id => id === accountA,
+      listMembers: async () => [],
+      async write(input) {
+        assert.equal(input.accountId, accountA);
+        if (input.action !== 'accept') assert.equal(input.actorId, actor.id);
+        calls.push(input);
+        const body = {
+          reserve: { token, accountName: 'Pilot A', expiresAt: 123 },
+          sent: { invitation: { status: 'Pending', email: recipient } },
+          update: { updated: true },
+          accept: { accepted: true },
+        }[input.action];
+        return { statusCode: 200, body };
+      },
+    },
+  });
+  const request = (method, rawPath, body, caller = actor) => workspace.handle({
+    rawPath, requestContext: { http: { method } }, body: JSON.stringify(body),
+  }, caller);
+  const invite = id => '/api/accounts/' + id + '/invitations';
+  assert.equal((await request('POST', invite(accountB), { email: recipient })).statusCode, 403);
+  assert.equal((await request('POST', invite(accountA), { email: recipient }, { ...actor, canWrite: false })).statusCode, 403);
+  assert.deepEqual(calls, []);
+  assert.equal((await request('GET', '/api/accounts/' + accountA + '/team')).body.teamWriteEnabled, true);
+  const sent = await request('POST', invite(accountA), { email: recipient });
+  assert.equal(sent.statusCode, 201);
+  assert.equal(JSON.stringify(sent).includes(token), false);
+  assert.equal(calls.at(-1).messageId, 'pilot-email');
+  assert.equal((await request('POST', '/api/account-invitations/accept', {
+    accountId: accountA, email: recipient, token, password: 'synthetic-password',
+  })).statusCode, 200);
+  assert.equal((await request('PUT', '/api/accounts/' + accountA + '/team/' + target, {
+    active: true, roles: ['dashboard'],
+  })).statusCode, 200);
+  assert.deepEqual(calls.at(-1), {
+    action: 'update', accountId: accountA, actorId: actor.id, analystId: target, active: true, roles: ['dashboard'],
+  });
+});
+
 test('denies invites across accounts and for analysts before requesting email delivery', async () => {
   const { invite, messages } = fixture();
   assert.equal((await invite(recipient, accountB)).statusCode, 403);

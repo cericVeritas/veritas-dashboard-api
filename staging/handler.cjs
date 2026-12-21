@@ -18,7 +18,12 @@ const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs')
 const invocation = new LambdaClient();
 const directory = new DynamoDBClient();
 const pilotResolverArn = process.env.PILOT_MONGO_RESOLVER_ARN;
+const pilotWriterArn = process.env.PILOT_MONGO_WRITER_ARN;
 const stageResolverArn = process.env.STAGING_MONGO_RESOLVER_ARN;
+if (pilotWriterArn && (!pilotResolverArn ||
+    !/^arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-writer$/.test(pilotWriterArn))) {
+  throw new Error('The pilot membership writer requires the isolated account resolver.');
+}
 if (pilotResolverArn && (stageResolverArn || process.env.FIDUCIA360_SESSION_ENVIRONMENT !== 'pre-release' ||
     process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'synthetic' || process.env.CLAIMS_INTAKE_DISABLED !== 'true')) {
   throw new Error('The pilot membership resolver requires the isolated account workspace.');
@@ -26,16 +31,18 @@ if (pilotResolverArn && (stageResolverArn || process.env.FIDUCIA360_SESSION_ENVI
 const pilotScope = pilotResolverArn ? require('./pilotMongoMembership.cjs') : null;
 const pilotClients = pilotScope ? pilotScope.pilotAccountClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS) : new Map();
 const mongoResolverArn = pilotResolverArn || stageResolverArn;
+async function invokeMembership(arn, payload) {
+  const response = await invocation.send(new InvokeCommand({
+    FunctionName: arn, Payload: Buffer.from(JSON.stringify(payload)),
+  }), { abortSignal: AbortSignal.timeout(14000) });
+  if (response.FunctionError || !response.Payload) throw new Error('Account membership function unavailable.');
+  return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
+}
 const managedMembership = mongoResolverArn ? {
   owns: pilotScope?.isPilotAccountEmail ?? require('./mongoAccountMembership.cjs').isMongoFixture,
   ownsAccount: accountId => pilotClients.has(accountId),
-  async request(payload) {
-    const response = await invocation.send(new InvokeCommand({
-      FunctionName: mongoResolverArn, Payload: Buffer.from(JSON.stringify(payload)),
-    }), { abortSignal: AbortSignal.timeout(9000) });
-    if (response.FunctionError || !response.Payload) throw new Error('Account membership resolver unavailable.');
-    return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
-  },
+  request: payload => invokeMembership(mongoResolverArn, payload),
+  ...(pilotWriterArn ? { write: payload => invokeMembership(pilotWriterArn, payload) } : {}),
   async listMembers(accountId) {
     if (pilotScope && !this.ownsAccount(accountId)) return [];
     return (await this.request({ action: 'team', accountId })).records;

@@ -37,12 +37,16 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '^(pilot-inbox\.staging-mail\.fiducia360\.io)?$'
-    Description: Dedicated receiving domain for the four isolated pilot email addresses.
+    Description: Dedicated receiving domain for the isolated pilot email addresses.
 
   PilotMembershipResolverArn:
     Type: String
     Default: ''
     AllowedPattern: '^(arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership)?$'
+  PilotMembershipWriterArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-writer)?$'
   PilotMembershipClients:
     Type: String
     Default: ''
@@ -50,6 +54,9 @@ Parameters:
 
 Conditions:
   PilotMembershipEnabled: !Not [!Equals [!Ref PilotMembershipResolverArn, '']]
+  PilotMembershipWritesEnabled: !And
+    - !Condition PilotMembershipEnabled
+    - !Not [!Equals [!Ref PilotMembershipWriterArn, '']]
   StagingInvitationEmailEnabled: !Not [!Equals [!Ref StagingInvitationPortalOrigin, '']]
   StagingRealInboxEmailEnabled: !And
     - !Condition StagingInvitationEmailEnabled
@@ -253,6 +260,8 @@ Resources:
                         - !Sub 'harbor-analyst@${StagingInvitationInboxDomain}'
                         - !Sub 'cedar-admin@${StagingInvitationInboxDomain}'
                         - !Sub 'cedar-analyst@${StagingInvitationInboxDomain}'
+                        - !Sub 'harbor-membership-analyst@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-membership-analyst@${StagingInvitationInboxDomain}'
                     'Null':
                       'ses:Recipients': 'false'
           - !Ref 'AWS::NoValue'
@@ -272,6 +281,7 @@ Resources:
                   - !GetAtt Listing.Arn
                   - !GetAtt Analytics.Arn
                   - !If [PilotMembershipEnabled, !Ref PilotMembershipResolverArn, !Ref 'AWS::NoValue']
+                  - !If [PilotMembershipWritesEnabled, !Ref PilotMembershipWriterArn, !Ref 'AWS::NoValue']
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:PutItem]
                 Resource: !GetAtt Directory.Arn
@@ -382,6 +392,7 @@ Resources:
           CUSTOMER_ONBOARDING_STAFF_IDS: !Ref CustomerOnboardingStaffIds
           CUSTOMER_ONBOARDING_CLIENT_IDS: !Ref CustomerOnboardingClientIds
           PILOT_MONGO_RESOLVER_ARN: !Ref PilotMembershipResolverArn
+          PILOT_MONGO_WRITER_ARN: !If [PilotMembershipWritesEnabled, !Ref PilotMembershipWriterArn, '']
           PILOT_MONGO_ACCOUNT_CLIENTS: !If [PilotMembershipEnabled, !Ref PilotMembershipClients, '']
           INVITATION_MAIL_FROM: !If [StagingInvitationEmailEnabled, 'invitations@staging-mail.fiducia360.io', '']
           INVITATION_PORTAL_ORIGIN: !Ref StagingInvitationPortalOrigin

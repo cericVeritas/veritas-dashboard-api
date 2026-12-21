@@ -120,7 +120,10 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
         typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
       return failure(400, 'Enter the invited email and a valid password.');
     }
-    if (managedAccount(accountId)) return managedAccountChange();
+    if (managedAccount(accountId)) {
+      return managedMembership.write?.({ action: 'accept', accountId, email, token, password, name: input.name })
+        ?? managedAccountChange();
+    }
     if (managedMembership?.owns(email)) return managedFixture();
     const inviteKey = key(accountId, 'INVITE#' + email);
     const emailKey = { email: str(email) };
@@ -237,6 +240,26 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     });
   }
 
+  async function issueManagedInvitation(accountId, email, actorId) {
+    if (!managedMembership.write) return managedAccountChange();
+    if (!sendInvitation) return failure(503, 'Invitation email is unavailable.');
+    const reserve = await managedMembership.write({ action: 'reserve', accountId, email, actorId });
+    if (reserve.statusCode !== 200) return reserve;
+    const { accountName, expiresAt, token } = reserve.body;
+    let delivery;
+    try {
+      delivery = await sendInvitation({ email, accountId, accountName, token, expiresAt, role: 'reader' });
+    } catch {
+      await managedMembership.write({ action: 'failed', accountId, email, actorId, token });
+      console.warn('Fiducia360 staging invitation email could not be sent');
+      return failure(502, 'The invitation email could not be sent. Check the address and try again.');
+    }
+    const receipt = await managedMembership.write({
+      action: 'sent', accountId, email, actorId, token, messageId: delivery.messageId,
+    });
+    return receipt.statusCode === 200 ? result(201, receipt.body) : receipt;
+  }
+
   async function onboard(event, subject) {
     if (!onboardingClients.size) return failure(404, 'Customer onboarding is unavailable.');
     if (!canOnboard(subject?.id)) return failure(403, 'Fiducia360 staff access is required.');
@@ -320,7 +343,8 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
       if (!subject.canWrite) return failure(403, 'An account admin is required for this action.');
       if (method === 'GET' && resource === 'team' && !id) {
         if (managedAccount(accountId)) {
-          return result(200, { records: await managedMembership.listMembers(accountId), directoryManaged: true });
+          return result(200, { records: await managedMembership.listMembers(accountId), directoryManaged: true,
+            ...(managedMembership.write ? { teamWriteEnabled: true } : {}) });
         }
         const [items, managed] = await Promise.all([team(), managedMembership?.listMembers(accountId) ?? []]);
         const records = items.filter(item => !managedMembership?.owns(item.email.S))
@@ -328,6 +352,11 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
         return result(200, { records: [...records, ...managed] });
       }
       if (method === 'GET' && resource === 'invitations' && !id) {
+        if (managedAccount(accountId) && managedMembership.write) {
+          const response = await managedMembership.write({ action: 'list', accountId, actorId: subject.id });
+          return response.statusCode === 200
+            ? result(200, { ...response.body, emailEnabled: Boolean(sendInvitation) }) : response;
+        }
         return result(200, {
           emailEnabled: Boolean(sendInvitation),
           records: (await list(accountId, 'INVITE#')).map(item => inviteView(recordOf(item))),
@@ -337,10 +366,19 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
         return await saveGroup(accountId, id, inputOf(event));
       }
       if (resource === 'invitations' && method === 'POST' && !id) {
-        return await issueInvitation({ accountId, email: emailOf(inputOf(event)),
+        const email = emailOf(inputOf(event));
+        if (managedAccount(accountId)) return await issueManagedInvitation(accountId, email, subject.id);
+        return await issueInvitation({ accountId, email,
           accountName: subject.user.organization.name, clientId: subject.clientId, role: 'reader', invitedBy: subject.id });
       }
-      if (resource === 'team' && method === 'PUT' && id) return await updateAnalyst(accountId, id, inputOf(event));
+      if (resource === 'team' && method === 'PUT' && id) {
+        const input = inputOf(event);
+        if (managedAccount(accountId) && managedMembership.write) {
+          return await managedMembership.write({ action: 'update', accountId, actorId: subject.id, analystId: id,
+            active: input?.active, roles: input?.roles });
+        }
+        return await updateAnalyst(accountId, id, input);
+      }
       return null;
     } catch (error) {
       if (['ConditionalCheckFailedException', 'TransactionCanceledException'].includes(error.name)) return conflict();

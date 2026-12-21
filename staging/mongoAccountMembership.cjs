@@ -48,7 +48,7 @@ function resolveAccountSession(user, accounts, accountClients, acceptsIdentity =
 }
 
 function mongoAccountMembershipDirectory({ loadConnection, accountClients, connect = openMembershipConnection,
-  acceptsIdentity = isMongoFixture }) {
+  acceptsIdentity = isMongoFixture, includeInactiveReaders = false }) {
   let connection;
   function database() {
     connection ??= loadConnection().then(connect).then(({ db }) => db).catch(error => {
@@ -83,13 +83,17 @@ function mongoAccountMembershipDirectory({ loadConnection, accountClients, conne
       accountId: new ObjectId(accountId), active: true,
     }, { projection: userProjection, maxTimeMS: 3000 }).toArray();
     return users.flatMap(user => {
-      const profile = resolveAccountSession(user, [account], accountClients, acceptsIdentity);
-      const membership = profile?.memberships[0];
-      if (!membership) return [];
+      const id = objectId(user._id);
+      const grants = user.accountGrants?.filter(grant => objectId(grant?.accountId) === accountId);
+      const membership = grants?.length === 1 ? grants[0] : null;
+      if (!id || !acceptsIdentity(user.email) || !['operator', 'reader'].includes(membership?.role) ||
+          !Array.isArray(membership.roles) || (membership.active !== true &&
+            !(includeInactiveReaders && membership.role === 'reader' && membership.active === false))) return [];
       return [{
-        id: profile.id, email: user.email, name: profile.name,
+        id, email: user.email, name: user.username,
         role: membership.role === 'operator' ? 'Admin' : 'Analyst',
-        ...(membership.role === 'reader' ? { roles: membership.roles } : {}),
+        ...(membership.role === 'reader' ? { roles: pageRoles(membership.roles) } : {}),
+        ...(includeInactiveReaders ? { active: membership.active } : {}),
       }];
     });
   }

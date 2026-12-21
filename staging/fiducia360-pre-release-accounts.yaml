@@ -1,6 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Isolated Fiducia360 account pilot with synthetic identities and claim fixtures.
 Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
   com.aws.cloudformation.Context:
     why: Exercise account-scoped authorization before onboarding production users.
     must: Keep all membership, contract, and artifact data isolated and leave claim intake disconnected.
@@ -25,6 +27,15 @@ Parameters:
     Default: ''
     AllowedPattern: '^([A-Za-z0-9_-]{1,64}(,[A-Za-z0-9_-]{1,64})*)?$'
     Description: Reserved synthetic claims client IDs that are separate from the existing account fixtures.
+
+  StagingInvitationPortalOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com)?$'
+    Description: Isolated pre-release HTTPS origin for simulated invitation email. Leave empty to disable sending.
+
+Conditions:
+  StagingInvitationEmailEnabled: !Not [!Equals [!Ref StagingInvitationPortalOrigin, '']]
 
 Mappings:
   FixtureClients:
@@ -174,6 +185,10 @@ Resources:
 
   MiddlewareRole:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Lets the isolated account pilot exercise SES invitation sending from the approved staging identity.
+        must: Restrict the SES grant to the staging sender and Fiducia360 mailbox simulator recipients.
     Properties:
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -182,6 +197,23 @@ Resources:
             Principal: { Service: lambda.amazonaws.com }
             Action: sts:AssumeRole
       Policies:
+        - !If
+          - StagingInvitationEmailEnabled
+          - PolicyName: IsolatedStagingInvitationEmail
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: ses:SendEmail
+                  Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/staging-mail.fiducia360.io'
+                  Condition:
+                    StringEquals:
+                      'ses:FromAddress': invitations@staging-mail.fiducia360.io
+                    'ForAllValues:StringLike':
+                      'ses:Recipients': 'success+fiducia360-*@simulator.amazonses.com'
+                    'Null':
+                      'ses:Recipients': 'false'
+          - !Ref 'AWS::NoValue'
         - PolicyName: IsolatedAccountPilot
           PolicyDocument:
             Version: '2012-10-17'
@@ -304,6 +336,8 @@ Resources:
           ACCOUNT_WORKSPACE_TABLE: !Ref Workspace
           CUSTOMER_ONBOARDING_STAFF_IDS: !Ref CustomerOnboardingStaffIds
           CUSTOMER_ONBOARDING_CLIENT_IDS: !Ref CustomerOnboardingClientIds
+          INVITATION_MAIL_FROM: !If [StagingInvitationEmailEnabled, 'invitations@staging-mail.fiducia360.io', '']
+          INVITATION_PORTAL_ORIGIN: !Ref StagingInvitationPortalOrigin
           FIXTURE_CLIENT_A: !FindInMap [FixtureClients, Accounts, A]
           FIXTURE_CLIENT_B: !FindInMap [FixtureClients, Accounts, B]
           CLAIMS_BUCKET: !Ref Files

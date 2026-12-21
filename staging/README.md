@@ -229,10 +229,12 @@ passed on December 19 ET. The [MongoDB-backed staging Chrome checks](#mongo-base
 passed with the deployed resolver. The [production pilot source check](#production-pilot-source-verification)
 verified the membership model and both production test records. The
 [customer onboarding Chrome rehearsal](#customer-onboarding-chrome-evidence)
-passed for Harbor Benefits TPA and Cedar Claims TPA on December 20 ET. The
-[release blockers](#release-blockers) track customer approvals, production
-membership and claims routing, and verification on the production-configured
-candidate.
+passed for Harbor Benefits TPA and Cedar Claims TPA on December 20 ET.
+The [SES invitation rehearsal](#customer-onboarding-ses-evidence) recorded
+four accepted sends, four signup redemptions, and account isolation for
+both pilots. The [release blockers](#release-blockers) track real inbox
+delivery, customer approvals, production membership and claims routing,
+and verification on the production-configured candidate.
 
 ### Staging evidence
 
@@ -483,6 +485,36 @@ delivery were disabled. Production email delivery, API write enforcement,
 and claims routing still require verification on the production-configured
 candidate.
 
+### Customer onboarding SES evidence
+
+Verified December 20, 2026 ET through the isolated pre-release API. The
+approved sender `invitations@staging-mail.fiducia360.io` sent invitations
+through the Amazon SES mailbox simulator. Fresh accounts represented
+Harbor and Cedar for the email rehearsal. SES accepted all four sends, and
+each stored invitation had a unique SES message ID and redemption timestamp.
+[Isolated signup route](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/accept-invitation)
+
+| Synthetic customer | Reserved pre-release claims-engine `clientId` | First administrator | Read-only analyst |
+| --- | --- | --- | --- |
+| Harbor Benefits TPA | `onboard-harbor-email-mxwraizu` | SES accepted, signup redeemed, signed in | SES accepted, signup redeemed, signed in |
+| Cedar Claims TPA | `onboard-cedar-email-mxwraizu` | SES accepted, signup redeemed, signed in | SES accepted, signup redeemed, signed in |
+
+- [x] Each link could be redeemed once using its invited email and account.
+  Redemption with a different email or account and reuse of a redeemed
+  link were denied in all four cases.
+- [x] All four profiles had exactly one active membership, in their own
+  account and claims-engine client partition. The API denied requests to
+  read the other account's employer groups and submissions or select
+  the other account at sign-in or through account switching.
+- [x] Both administrators created an employer group and invited their
+  analyst. Both analysts read their own employer groups, submissions,
+  and Contract Portal results. The API denied group creation, team
+  invitation access, and contract writes for the analysts. It denied
+  staff onboarding access for all four customer users.
+
+Real inbox delivery remains unverified. Customer intake and outbound
+claims delivery were disabled during the rehearsal.
+
 ### Production JWT hotfix
 
 - [x] Verified the previous production API at `92c4191`. Its retained service
@@ -559,14 +591,17 @@ remained on job `0000000005`.
   and private documents before carrying their links into the pilot. Recheck
   group-level reads, link writes, and document downloads across two approved
   accounts with administrator and read-only users.
-- [ ] **Production invitation email and onboarding.** Approve the staff
+- [ ] **Real inbox delivery.** Configure the approved pilot sender and
+  signup origin on the production-configured candidate. Confirm that
+  first-administrator and analyst invitations arrive in an approved pilot
+  inbox and redeem the links from those messages.
+  [SES rehearsal results](#customer-onboarding-ses-evidence)
+- [ ] **Production onboarding and permissions.** Approve the staff
   provisioning authority and connect onboarding to the approved production
-  account and membership stores. Configure the approved sender and signup
-  origin. Verify first-administrator and analyst invitation delivery to an
-  approved pilot inbox and redeem the links on the production-configured
-  candidate. Verify expiry, single-use redemption, per-account role grants,
-  and denial of staff onboarding access to both customer roles.
-  [Chrome rehearsal results](#customer-onboarding-chrome-evidence)
+  account and membership stores. Recheck invitation expiry, single-use
+  redemption, per-account role grants, cross-account denial, and staff
+  onboarding restrictions for both customer roles on the production-configured
+  candidate. [Chrome rehearsal results](#customer-onboarding-chrome-evidence)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -620,9 +655,10 @@ remained on job `0000000005`.
   without an account. Recheck account switching, page roles, scope, and rate
   permissions across two distinct approved accounts with an administrator
   and a read-only user.
-- [ ] Issue and redeem first-administrator and analyst invitations for both
-  approved accounts using the pilot mail path. Verify the customer-to-client
-  mappings and confirm the staff page is restricted to authorized staff.
+- [ ] Confirm real inbox receipt and redeem first-administrator and analyst
+  invitations for both approved accounts using the pilot mail path. Verify the
+  customer-to-client mappings and confirm the staff page is restricted to
+  authorized staff.
   Verify analyst write requests are denied by the API. Link an indexed claim
   and upload, link, and download a private document in Employer Groups.
   Verify that the second account's read, link, and download requests are denied.

@@ -228,8 +228,11 @@ account workspace and the [isolated account-aware Chrome checks](#account-aware-
 passed on December 19 ET. The [MongoDB-backed staging Chrome checks](#mongo-based-fixtures-in-staging-chrome)
 passed with the deployed resolver. The [production pilot source check](#production-pilot-source-verification)
 verified the membership model and both production test records. The
-[release blockers](#release-blockers) track account selection, initial
-onboarding, and verification on the production-configured candidate.
+[customer onboarding Chrome rehearsal](#customer-onboarding-chrome-evidence)
+passed for Harbor Benefits TPA and Cedar Claims TPA on December 20 ET. The
+[release blockers](#release-blockers) track customer approvals, production
+membership and claims routing, and verification on the production-configured
+candidate.
 
 ### Staging evidence
 
@@ -445,6 +448,41 @@ index, and private artifact bucket. [Employer Groups pilot](https://9dpr887d24.e
 The pilot uses seeded claim results. Customer intake and outbound delivery
 are disabled. Production Amplify `dev` remained on job `0000000005`.
 
+### Customer onboarding Chrome evidence
+
+Verified December 20, 2026 ET in Chrome on the isolated account-aware
+pre-release site. The hosted frontend served revision `09aeea5` and the
+middleware ran revision `e28e248`.
+[Customer Onboarding](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/admin/customer-onboarding) ·
+[Frontend revision](https://github.com/cericVeritas/veritas-dashboard/commit/09aeea535fd7ccc13b60570fe80de6915d901a28) ·
+[Middleware revision](https://github.com/cericVeritas/veritas-dashboard-api/commit/e28e24865096815e2bb2e3d0eb3e178d2672d388)
+
+| Synthetic customer | Reserved pre-release claims-engine `clientId` | Administrator signup | Analyst signup | Employer group created in Chrome |
+| --- | --- | --- | --- | --- |
+| Harbor Benefits TPA | `onboard-harbor-e30584a0` | Profile created and sign-in verified | Profile created and sign-in verified | Harbor Test Employer, 10 lives |
+| Cedar Claims TPA | `onboard-cedar-e30584a0` | Profile created and sign-in verified | Profile created and sign-in verified | Cedar Test Employer, 12 lives |
+
+- [x] **Staff provisioning and signup.** A dedicated staff user opened the
+  onboarding direct link, assigned one reserved client to each new
+  account, and issued both administrator signup links. Each administrator
+  completed signup in Chrome. The staff list showed `Profile created`
+  for both accounts with their respective client IDs.
+- [x] **Administrator access.** Each administrator signed in to their own
+  account, created its employer group, and issued an analyst invitation
+  from Team Members. Both saw the Create contract control. Chrome denied
+  the staff onboarding direct link for both administrators.
+- [x] **Analyst access and isolation.** Both analysts redeemed their links
+  and signed in with their own account selected. Each saw their own
+  employer group and read-only Contract Portal. Chrome hid the other
+  customer's group, Team Members, group creation, and contract write
+  controls. The staff onboarding direct link was denied to both analysts.
+
+The Chrome run used synthetic signup links and verified the stored
+pre-release account-to-client assignments. Customer intake and outbound
+delivery were disabled. Production email delivery, API write enforcement,
+and claims routing still require verification on the production-configured
+candidate.
+
 ### Production JWT hotfix
 
 - [x] Verified the previous production API at `92c4191`. Its retained service
@@ -508,11 +546,12 @@ remained on job `0000000005`.
   provision the accounts and onboard those users. Identify the authoritative
   production claims-engine registry and assign a distinct canonical `clientId`
   to each customer pilot account. Connect the resolver and switcher to the
-  approved grants. Verify the API
-  origin, roles, session scope, employer group isolation, and account-scoped
-  claims, files, settings, contracts, and Analytics on the exact production
-  candidate. Recheck default Contract Portal page access and account-data
-  restrictions for users without an account.
+  approved grants. Confirm the production intake, archive, and outbound
+  destinations for each mapping. Verify the API origin, roles, session scope,
+  employer group isolation, and account-scoped claims, files, settings,
+  contracts, and Analytics on the exact production candidate. Recheck default
+  Contract Portal page access and account-data restrictions for users without
+  an account.
   [Production pilot approvals](production-pilot-proposal.md#production-account-configuration-for-approval)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
@@ -520,11 +559,14 @@ remained on job `0000000005`.
   and private documents before carrying their links into the pilot. Recheck
   group-level reads, link writes, and document downloads across two approved
   accounts with administrator and read-only users.
-- [ ] **Production invitation email and onboarding.** Configure the approved
-  production sender and signup origin. Verify delivery to an approved pilot
-  inbox, then redeem the emailed link on the production-configured candidate.
-  Check expiry, single-use redemption, and the invited account and role grant.
-  The staging result covers simulated delivery.
+- [ ] **Production invitation email and onboarding.** Approve the staff
+  provisioning authority and connect onboarding to the approved production
+  account and membership stores. Configure the approved sender and signup
+  origin. Verify first-administrator and analyst invitation delivery to an
+  approved pilot inbox and redeem the links on the production-configured
+  candidate. Verify expiry, single-use redemption, per-account role grants,
+  and denial of staff onboarding access to both customer roles.
+  [Chrome rehearsal results](#customer-onboarding-chrome-evidence)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -578,10 +620,12 @@ remained on job `0000000005`.
   without an account. Recheck account switching, page roles, scope, and rate
   permissions across two distinct approved accounts with an administrator
   and a read-only user.
-- [ ] Send and redeem an invitation using the approved pilot mail path. Link an
-  indexed claim and upload, link, and download a private document in Employer
-  Groups. Verify that the second account's read, link, and download requests
-  are denied.
+- [ ] Issue and redeem first-administrator and analyst invitations for both
+  approved accounts using the pilot mail path. Verify the customer-to-client
+  mappings and confirm the staff page is restricted to authorized staff.
+  Verify analyst write requests are denied by the API. Link an indexed claim
+  and upload, link, and download a private document in Employer Groups.
+  Verify that the second account's read, link, and download requests are denied.
 - [ ] Run synthetic Professional and Institutional 837s. Check pricing-source
   selection, fallback, contract precedence, audit and decommissioning outcomes,
   HCP reconciliation, existing HCP passthrough, 999 validation, and claim holds.

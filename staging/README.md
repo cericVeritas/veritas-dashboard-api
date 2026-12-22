@@ -243,8 +243,10 @@ verified delivery to both synthetic inboxes, signup, and role changes on
 existing sessions. A [pre-release Chrome rehearsal](#harbor-and-cedar-chrome-rehearsal)
 verified signup and role isolation for both pilots after correcting the
 frontend API origin. The [release blockers](#release-blockers) include
-customer and mailbox approvals, the production grant source and claims-engine
-registry, and verification on the production-configured candidate.
+customer and mailbox approvals, the production claims-engine registry and
+routing, and verification on the production-configured candidate. Calvin Eric
+approved the [membership model, writer permissions, staff provisioner, and
+tested roles](#approved-production-onboarding-decisions).
 
 ### Staging evidence
 
@@ -775,13 +777,30 @@ unchanged.
 [Same-origin build](https://github.com/cericVeritas/veritas-dashboard/commit/ba77edd11a5cb590a50cbf03a05a3af0914fb9bd) ·
 [Chrome test inbox configuration](https://github.com/cericVeritas/veritas-dashboard-api/commit/02c86f35ae1ba5e7ddb51be4926e88597f2e41c4)
 
+### Approved production onboarding decisions
+
+- [x] **Membership model.** Use `veritas.accounts` and `veritas.users` with
+  `users.accountId[]` and active `users.accountGrants[]`.
+- [x] **Invitation and role writer.** Use a dedicated credential with read
+  access to `veritas.accounts` and read, insert, and update access to
+  `veritas.users` and `veritas.analystInvitations`. Require an administrator
+  grant in the active account for team writes.
+- [x] **Staff provisioner.** Calvin Eric is approved to create the two pilot
+  accounts and invite their first administrators once the customers are
+  approved.
+- [x] **Page roles.** Both pilots will use the tested administrator and
+  read-only analyst roles without exceptions.
+
+Implement and verify these decisions on the production-configured candidate
+before activating the pilot.
+[Approved details in the pilot proposal](production-pilot-proposal.md#approved-membership-and-provisioning)
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs.
   Confirm each display name, business owner, named administrator and
-  read-only analyst, initial employer groups or an empty starting account,
-  and any page-grant exceptions. Approve the staff provisioner and the
-  source for production account-scoped role and admin grants.
+  read-only analyst, and initial employer groups or an empty starting account.
+  Confirm a default account for any user assigned to both pilots.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
 - [ ] **Production claims-engine registry and routing.** Confirm the
   authoritative registry and assign a distinct canonical `clientId`
@@ -792,8 +811,8 @@ unchanged.
   or delivery. [Client mapping approvals](production-pilot-proposal.md#employer-groups-and-claims-engine-clients)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
-  permissions. Approve and implement the production write path for
-  invitations and role grants, including the writer's database privileges.
+  permissions. Implement the production invitation and role writer with
+  its approved database privileges.
   Verify ownership for existing employer groups, indexed claims, and private
   documents before carrying their links into the pilot. Recheck group-level
   reads, link writes, and document
@@ -809,10 +828,12 @@ unchanged.
   [Chrome analyst signup rehearsal](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Production onboarding and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
-  account and grant stores. Verify that the production resolver reads the
-  approved scoped grants for the selected account. Recheck invitation
-  expiry, single-use redemption, per-account role changes, revocation,
-  restoration, session scope, cross-account denial, and staff restrictions
+  account and grant stores. Configure and verify Calvin Eric's staff access
+  for pilot account creation and first-admin invitations. Verify that the
+  production resolver reads the approved scoped grants for the selected
+  account. Recheck invitation expiry, single-use redemption, per-account role
+  changes, revocation, restoration, session scope, cross-account denial, and
+  staff restrictions
   for both customer roles on the production-configured candidate. Confirm
   authorized access to claims, files, groups, contracts, settings, and
   Analytics. Recheck default Contract Portal page access and account-data

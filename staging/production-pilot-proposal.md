@@ -98,20 +98,35 @@ onboard the named users, and record each account's claims-engine mapping.
 | Customer pilot A | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | Pending registry confirmation and assignment |
 | Customer pilot B | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | Pending registry confirmation and assignment |
 
+### Approved membership and provisioning
+
+| Decision | Approved setup |
+| --- | --- |
+| Membership source | Use `veritas.accounts` and `veritas.users`. Match `users.accountId[]` to active `users.accountGrants[]`. Each grant records the account ID, active status, access level, and page roles. Honor `users.defaultAccountId` only for an active membership. |
+| Invitation and role writer | Use a dedicated service credential with read access to `veritas.accounts` and read, insert, and update access to `veritas.users` and `veritas.analystInvitations`. Team administrators can invite analysts and change grants only in their active account. |
+| Staff provisioner | Calvin Eric will create the two approved pilot accounts and invite their first administrators. Each TPA administrator can then invite and manage analysts in their own account. |
+| Page roles | Use the tested TPA administrator and read-only analyst grants below without exceptions. |
+
+Production provisioning and verification remain release gates. Configure
+Calvin's staff access and verify account creation and first-admin invitation
+issuance through the staff onboarding path. Account creation requires a
+separate permission from the invitation and role writer's read access to
+accounts.
+
 ### User memberships and page roles
 
 Confirm the named person's work mailbox for each of the four signup
 invitations. Include the production `users._id` if the recipient already
-has a Fiducia360 profile. Confirm any page-grant exceptions and the
-default account for anyone authorized on both accounts. Record a separate
-grant for each account so a user's admin rights follow the active account.
+has a Fiducia360 profile. Confirm the default account for anyone authorized
+on both accounts. Record a separate grant for each account so a user's
+admin rights follow the active account.
 
-| Proposed pilot slot | Assignment | Name and work mailbox to confirm | Existing `users._id` if applicable | Page-grant exceptions |
-| --- | --- | --- | --- | --- |
-| Customer pilot A | TPA administrator | Pending confirmation | If applicable | Confirm any |
-| Customer pilot A | Read-only analyst | Pending confirmation | If applicable | Confirm any |
-| Customer pilot B | TPA administrator | Pending confirmation | If applicable | Confirm any |
-| Customer pilot B | Read-only analyst | Pending confirmation | If applicable | Confirm any |
+| Proposed pilot slot | Assignment | Name and work mailbox to confirm | Existing `users._id` if applicable |
+| --- | --- | --- | --- |
+| Customer pilot A | TPA administrator | Pending confirmation | If applicable |
+| Customer pilot A | Read-only analyst | Pending confirmation | If applicable |
+| Customer pilot B | TPA administrator | Pending confirmation | If applicable |
+| Customer pilot B | Read-only analyst | Pending confirmation | If applicable |
 
 Confirm the sender address, sending AWS region, and HTTPS signup origin
 for the production pilot. The connected SES account in `us-east-1` is
@@ -120,7 +135,7 @@ that the approved mailboxes can receive from the selected sender, then
 repeat receipt and redemption on the production-configured candidate.
 [Pre-release inbox evidence](README.md#customer-onboarding-real-inbox-evidence)
 
-| Proposed role | Page grants matching the synthetic pilot |
+| Approved role | Tested page grants |
 | --- | --- |
 | TPA administrator (`operator`) | `dashboard`, `audit-and-reprice`, `map-view`, `analytics`, `contract-portal`, `employer-group`, `data-feed`, `settings` |
 | Read-only analyst (`reader`) | `dashboard`, `audit-and-reprice`, `analytics`, `contract-portal`, `employer-group` |
@@ -129,11 +144,8 @@ The analyst can view submissions, group records, and contracts and download
 authorized files. Account, team, claim upload, group-link, and rate writes
 require the active account's administrator authority and the applicable page
 grant. Confirm which administrator writes to enable after the initial read
-verification. Approve the production collection and field layout that will
-store each user's per-account role grants and admin authority. The staged
-MongoDB resolver tested explicit grants for synthetic users. The production
-resolver and switcher must read the approved production grants for the
-selected account.
+verification. The production resolver and switcher must read the approved
+production grants for the selected account.
 
 ### Employer groups and claims-engine clients
 
@@ -295,11 +307,11 @@ using the approved production account grants and client mappings.
 Use the [verified candidate artifacts](#pilot-candidate-verification-on-december-21-2026-et)
 as the review baseline. Record the exact artifacts and configuration
 after connecting the approved production membership and claims-engine
-sources. Confirm
-private access to `veritas.accounts`, `veritas.users`, and
+sources. Confirm private access to `veritas.accounts`, `veritas.users`, and
 `veritas.employerGroup` with the approved read-only credential for
-preflight checks. Provision any write access for invitations, membership
-administration, and group changes under separate approval.
+preflight checks. Provision the dedicated invitation and role writer with
+its approved scope, and verify group write access and staff account creation
+through their authorized paths.
 
 ## First customer pilot onboarding plan
 
@@ -312,8 +324,8 @@ customer starts with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot, plus initial employer groups and covered lives or approval to start empty |
-| User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus any page-role exception and the default account for shared users |
-| Provisioning and sign-in | Account grant source, authorized first-admin provisioner, invitation sender and expiry, and the pilot signup and API origin |
+| User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
+| Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Authoritative production registry, distinct canonical customer `clientId` values, and each client's configured intake, archive, and outbound destinations |
 
 Record the decisions in the [account approval tables](#production-account-configuration-for-approval)
@@ -323,14 +335,11 @@ sending invitations.
 
 ### Provisioning and invitation sequence
 
-Use the tested `users.accountGrants[]` layout as the proposed source for
-production grants. Each grant records the account ID, active status,
-access level, and page roles. Match grants to `users.accountId[]` and
-honor `users.defaultAccountId` only for an active membership. Resolve
-account authority from the selected grant and keep legacy `users.roles[]`
-outside account authorization.
+Use the [approved membership model](#approved-membership-and-provisioning)
+to resolve account authority from the selected grant. Keep legacy
+`users.roles[]` outside account authorization.
 
-1. **Create the account records.** The authorized pilot provisioner creates
+1. **Create the account records.** Calvin Eric creates
    one record per approved customer and records the generated `accounts._id`
    alongside its business owner. Create only the initial employer groups
    in scope, using the new account ID as their parent. Confirm ownership
@@ -344,7 +353,7 @@ outside account authorization.
    file reads, contracts, Analytics, and employer group links. Keep each
    account's live intake and outbound delivery disabled until its smoke
    checks and release approvals are complete.
-3. **Bootstrap the first administrator.** The approved provisioner issues
+3. **Bootstrap the first administrator.** Calvin Eric issues
    a single-use, expiring signup link for the named administrator of each
    account. Both administrator and analyst invitations passed in isolated
    pre-release. Recheck delivery from the approved production pilot sender

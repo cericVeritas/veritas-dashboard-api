@@ -258,9 +258,14 @@ a CPT and an HCPCS code in Chrome.
 The [Java submissions-list update](#pre-release-java-submissions-list-dependency-update)
 cleared the pre-release Maven findings and verified filtered listing,
 pagination, and account isolation through the hosted API.
+The [legacy API dependency update](#pre-release-legacy-api-dependency-update)
+cleared both npm audits and passed all 75 API tests on Node.js 22. The
+hosted pre-release smoke test passed Express sign-in, account switching,
+and account isolation.
 The [release blockers](#release-blockers) include
-customer and mailbox approvals, the production claims-engine registry and
-routing, and verification on the production-configured candidate. Calvin Eric
+the hard-coded SMTP credential, customer and mailbox approvals, the
+production claims-engine registry and routing, and verification on the
+production-configured candidate. Calvin Eric
 approved the [membership model, writer permissions, staff provisioner, and
 tested roles](#approved-production-onboarding-decisions).
 
@@ -926,6 +931,11 @@ the matching code became active. Production was unchanged.
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
+- [ ] **Hard-coded SMTP credential.** The legacy mailer contains a credential
+  in source. Remove it, rotate or revoke it, and have the security owner
+  assess exposure through repository history and prior builds. Verify that
+  any pilot mail flow that uses this mailer reads credentials from the
+  approved secret store. [Legacy mailer](../services/mailer.js)
 - [ ] **Price Lookup on the production-configured candidate.** The
   pre-release `503` is resolved. Confirm the approved pricing endpoint and
   read-only credential for the production-configured candidate. Verify that
@@ -971,15 +981,17 @@ the matching code became active. Production was unchanged.
   production-configured candidate and record the evidence before enabling
   customer intake or making production control claims. The pre-release
   middleware driver, frontend, and Java submissions-list dependency findings
-  are resolved. The broader legacy API dependency findings, MFA and SSO,
-  an attributable audit trail, and a complete restore rehearsal remain open.
-  Verify the updated driver, frontend lockfiles, and Java listing package on
-  the production-configured candidate. Rerun listing, pagination, and
-  account isolation there with the approved client mappings.
+  are resolved. Both audits of the patched legacy API lockfile are clean.
+  MFA and SSO, an attributable audit trail, and a complete restore rehearsal
+  remain open. Verify the updated driver, API and frontend lockfiles, Java
+  listing package, and supported Node.js runtime on the production-configured
+  candidate. Rerun listing, pagination, and account isolation there with
+  the approved client mappings.
   [Pre-release security results](#pre-release-security-check-results) ·
   [Driver upgrade verification](#pre-release-mongodb-driver-upgrade) ·
   [Frontend verification](#pre-release-frontend-dependency-update) ·
-  [Java listing verification](#pre-release-java-submissions-list-dependency-update)
+  [Java listing verification](#pre-release-java-submissions-list-dependency-update) ·
+  [Legacy API verification](#pre-release-legacy-api-dependency-update)
 
 ### Security release checks
 
@@ -1031,8 +1043,9 @@ the evidence.
 Reviewed December 23, 2026 ET in the isolated `us-east-1` candidate. The
 live Lambda code digests matched these baseline artifacts. Later revisions
 are recorded in the [driver upgrade](#pre-release-mongodb-driver-upgrade),
-[frontend dependency update](#pre-release-frontend-dependency-update), and
-[Java listing update](#pre-release-java-submissions-list-dependency-update).
+[frontend dependency update](#pre-release-frontend-dependency-update),
+[Java listing update](#pre-release-java-submissions-list-dependency-update),
+and [legacy API dependency update](#pre-release-legacy-api-dependency-update).
 
 | Component | Evidence |
 | --- | --- |
@@ -1086,17 +1099,18 @@ connection uses a fixed host with `mongodb://` and TLS. The
 in pre-release. The baseline frontend `pnpm audit --prod` reported
 5 critical and 85 high advisories, including build-tool dependencies.
 The [frontend dependency update](#pre-release-frontend-dependency-update)
-cleared both frontend audits. The broader legacy API lockfile
-reported 4 critical and 9 high package findings. An OSV check of 61 Maven
+cleared both frontend audits. The legacy API scan before the dependency
+update flagged 22 packages. Both audits of the
+[patched legacy API lockfile](#pre-release-legacy-api-dependency-update)
+returned zero findings. An OSV check of 61 Maven
 dependencies embedded in the original listing JAR returned advisories for
 seven packages, covering Netty, Jackson, and Parsson. The
 [patched listing JAR scan](#pre-release-java-submissions-list-dependency-update)
 returned zero findings across 65 Maven runtime coordinates. Amazon Inspector
 Lambda package and code scanning were disabled in the checked account and
-region. **Open:** resolve or document risk acceptance for the broader legacy
-API findings, verify runtime and build scope on the production-configured
-candidate, and provide scanner cadence, patch
-deadlines, exception ownership, and the external penetration-test report.
+region. **Open:** verify runtime and build scope on the production-configured
+candidate, and provide scanner cadence, patch deadlines, exception ownership,
+and the external penetration-test report.
 [MongoDB driver advisory](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c) ·
 [OSV API](https://google.github.io/osv.dev/api/)
 
@@ -1190,9 +1204,9 @@ affected transitive packages. The build used Node.js `22.24.0` and pnpm
 
 Production was unchanged. The frontend source is recorded in
 [redesign commit `d0df1cc`](https://github.com/cericVeritas/veritas-dashboard/commit/d0df1cca8cd0a65bab5769c18060287f0bace10e).
-The [release blockers](#release-blockers) cover the
-remaining dependency findings, identity and audit controls, recovery
-evidence, customer and mailbox approvals, and claims-engine routing.
+The [release blockers](#release-blockers) cover production dependency and
+runtime verification, identity and audit controls, recovery evidence,
+customer and mailbox approvals, and claims-engine routing.
 
 #### Pre-release Price Lookup verification
 
@@ -1220,7 +1234,7 @@ endpoint and secret reference together.
 Production was unchanged. The [release blockers](#release-blockers)
 remain open, including the production-configured pricing check,
 customer and mailbox approvals, claims-engine routing and delivery,
-the broader legacy API dependency findings, MFA and SSO,
+the SMTP credential, MFA and SSO,
 audit logging, and recovery evidence.
 
 #### Pre-release Java submissions-list dependency update
@@ -1254,6 +1268,38 @@ byte for byte.
 The production-configured candidate still needs the patched package and
 the same listing checks against its approved client mappings.
 [Java dependency pins `b08d7ab`](https://github.com/cericVeritas/veritas/commit/b08d7ab0b1543d73a7162b64c97e1108f4f7a887) ·
+[Release blockers](#release-blockers)
+
+#### Pre-release legacy API dependency update
+
+Verified December 23, 2026 ET on an isolated install of the patched legacy
+API and through the hosted pre-release API. The hosted middleware uses its
+own lockfile. The live middleware ZIP matched that lockfile across all
+118 installed packages by version.
+
+- [x] **Dependency audits.** Both `npm audit` and `npm audit --omit=dev`
+  reported zero findings on the patched legacy API lockfile, down from
+  22 flagged packages. The hosted middleware runtime audit also reported
+  zero findings. [Legacy API lockfile](../package-lock.json) ·
+  [Pre-release middleware lockfile](package-lock.json)
+- [x] **API regression tests.** All 75 tests passed on Node.js `22.24.0`,
+  including 37 legacy API and 38 pre-release middleware tests. Updating
+  `esm-wallaby` to `3.2.35` resolved the Node.js 22 startup crash in the
+  legacy sign-in suite. The patched legacy API requires Node.js
+  `20.19.0` or later. [Legacy API manifest](../package.json)
+- [x] **Hosted Express sign-in and account isolation.** Four synthetic
+  identities signed in and passed token verification. A dual-account user
+  switched from an administrator role in A to a read-only role in B and
+  back. Own-account claims and Employer Groups loaded. The API denied
+  eight cross-account reads across claims, files, and groups, two
+  unauthorized account switches, and two unauthorized account selections
+  at sign-in. The read-only contract write returned HTTP `403`. The
+  temporary verifier was removed.
+
+The production-configured candidate still needs verification with the
+patched lockfile and approved customer mappings. The hard-coded SMTP
+credential remains a release blocker.
+[Legacy API dependency commit `6eaa11c`](https://github.com/cericVeritas/veritas-dashboard-api/commit/6eaa11c793735faf6823460718dee00776be2ace) ·
 [Release blockers](#release-blockers)
 
 ### Deployment

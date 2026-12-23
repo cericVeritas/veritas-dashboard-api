@@ -242,9 +242,12 @@ data isolation backed by the private pre-release directory. The follow-up
 verified delivery to both synthetic inboxes, signup, and role changes on
 existing sessions. A [pre-release Chrome rehearsal](#harbor-and-cedar-chrome-rehearsal)
 verified signup and role isolation for both pilots after correcting the
-frontend API origin. The [staff provisioning rehearsal](#pre-release-staff-provisioning)
-verified two account creations, first-admin signups, and account isolation
-in DocumentDB. The [release blockers](#release-blockers) include
+frontend API origin. The [staff provisioning API rehearsal](#pre-release-staff-provisioning)
+verified account creation, first-admin signup, and DocumentDB account isolation.
+The [staff provisioning Chrome rehearsal](#harbor-and-cedar-staff-provisioning-in-chrome)
+verified the same onboarding flow with fresh Harbor and Cedar customers and
+signup links delivered to the private pre-release inbox on December 23 ET.
+The [release blockers](#release-blockers) include
 customer and mailbox approvals, the production claims-engine registry and
 routing, and verification on the production-configured candidate. Calvin Eric
 approved the [membership model, writer permissions, staff provisioner, and
@@ -831,6 +834,37 @@ All 74 API tests passed. The deployed middleware ZIP SHA-256 was
 `3b0059fa90035d0f33af892cc45c62693bc2744884082adef753eae216507831`.
 Production was unchanged.
 
+### Harbor and Cedar staff provisioning in Chrome
+
+Verified December 23, 2026 ET in Chrome on the hosted isolated pre-release site.
+Calvin Eric signed in with his dedicated pre-release staff identity, created
+two fresh synthetic accounts, and sent an invitation to each first administrator.
+[Customer Onboarding](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/admin/customer-onboarding)
+
+| Synthetic account | Reserved pre-release claims-engine client | Chrome signup result |
+| --- | --- | --- |
+| Harbor Chrome Provisioning TPA | `onboard-harbor-provisioning-mxz22c` | Email delivered, signup link redeemed, administrator signed in, and staff view showed `Profile created` |
+| Cedar Chrome Provisioning TPA | `onboard-cedar-provisioning-mxz22c` | Email delivered, signup link redeemed, administrator signed in, and staff view showed `Profile created` |
+
+- [x] **Staff provisioning.** The staff view showed each new account with its
+  distinct reserved client, intended recipient, and signup status.
+- [x] **Emailed first-admin signup.** The initial messages bounced before the
+  two synthetic aliases were active on the SES receipt rule. After enabling
+  both aliases and clearing their two bounce suppression entries, the resent
+  invitations arrived in the private pre-release inbox. Both administrators
+  opened the links from those emails and completed signup in Chrome.
+  [Pre-release receipt rule](fiducia360-pre-release-invitation-inbox.yaml)
+- [x] **Account isolation.** Each administrator's account switcher listed one
+  account. Each created a synthetic employer group, and Chrome displayed only
+  the group for the signed-in account after both groups existed. The direct
+  staff onboarding link returned `Access unavailable` for both administrators.
+
+All 75 API tests passed for the fixture update. The deployed middleware ZIP
+SHA-256 was `20be9506b571e49dba2d9c70a5c28eecad6a1d935c56f18093e3f71ca8667c75`.
+During the rollout, sign-in briefly failed while the previous Lambda code was
+still serving with the expanded fixture configuration. Sign-in passed after
+the matching code became active. Production was unchanged.
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs.
@@ -860,7 +894,7 @@ Production was unchanged.
   production-configured candidate, verify receipt in the approved mailboxes
   and redeem the links from those messages.
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles) ·
-  [First-admin inbox rehearsal](#pre-release-staff-provisioning) ·
+  [First-admin Chrome inbox rehearsal](#harbor-and-cedar-staff-provisioning-in-chrome) ·
   [Chrome analyst signup rehearsal](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Production onboarding and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
@@ -874,7 +908,7 @@ Production was unchanged.
   authorized access to claims, files, groups, contracts, settings, and
   Analytics. Recheck default Contract Portal page access and account-data
   restrictions for people without an account.
-  [Pre-release staff provisioning](#pre-release-staff-provisioning) ·
+  [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome) ·
   [Account switching checks](#harbor-and-cedar-account-membership) ·
   [Chrome role checks](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
@@ -905,7 +939,9 @@ Production was unchanged.
   workflow, and configuration versions. Set the frontend API origin explicitly
   during the build so the local development URL cannot become the default.
   Verify same-origin routing on the production-configured artifact, including
-  Chrome sign-in, emailed signup links, and direct links.
+  Chrome sign-in, emailed signup links, and direct links. Verify that the
+  deployed middleware and membership configuration stay compatible throughout
+  the rollout and rollback.
   Retrieve and verify the production rollback bundle, record the deployed
   transaction stack and configuration, and rehearse restoring the full
   release in staging. [Candidate build evidence](#pilot-candidate-review)

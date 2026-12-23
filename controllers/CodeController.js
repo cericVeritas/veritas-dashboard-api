@@ -16,7 +16,6 @@ import path from 'path';
 
 import { nanoid } from 'nanoid';
 
-import got from 'got';
 import needle from 'needle';
 
 

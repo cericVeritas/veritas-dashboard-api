@@ -8,7 +8,6 @@ import OrganizationModel from "./OrganizationModel";
 // Logger
 import Logger from "../classes/Logger";
 
-var ip = require('ip');
 const { FEATURE_ROLES } = require('../services/featureRoles.cjs');
 const PROFILE_FIELDS = [
     'username', 'email', 'firstname', 'lastname', 'title', 'bio', 'location',

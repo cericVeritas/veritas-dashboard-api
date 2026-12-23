@@ -50,8 +50,6 @@ const { exec } = require('child_process');
 var cron = require('node-cron');
 // const mongoSanitize = require('express-mongo-sanitize');
 
-const axios = require('axios');
-
 class Server {
     constructor() {
         this.app = express();

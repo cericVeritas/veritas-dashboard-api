@@ -242,7 +242,9 @@ data isolation backed by the private pre-release directory. The follow-up
 verified delivery to both synthetic inboxes, signup, and role changes on
 existing sessions. A [pre-release Chrome rehearsal](#harbor-and-cedar-chrome-rehearsal)
 verified signup and role isolation for both pilots after correcting the
-frontend API origin. The [release blockers](#release-blockers) include
+frontend API origin. The [staff provisioning rehearsal](#pre-release-staff-provisioning)
+verified two account creations, first-admin signups, and account isolation
+in DocumentDB. The [release blockers](#release-blockers) include
 customer and mailbox approvals, the production claims-engine registry and
 routing, and verification on the production-configured candidate. Calvin Eric
 approved the [membership model, writer permissions, staff provisioner, and
@@ -795,6 +797,40 @@ Implement and verify these decisions on the production-configured candidate
 before activating the pilot.
 [Approved details in the pilot proposal](production-pilot-proposal.md#approved-membership-and-provisioning)
 
+### Pre-release staff provisioning
+
+Verified through the hosted pre-release API with Calvin Eric's dedicated
+synthetic staff identity. The account provisioner uses a separate
+DocumentDB credential with read and insert access to `accounts` in
+`fiducia360_pilot_accounts`. The invitation and role writer kept its
+approved collection privileges. The temporary database bootstrap and
+verification stack were removed after the rehearsal.
+[Customer Onboarding](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/admin/customer-onboarding) ·
+[Pre-release membership stack](fiducia360-pre-release-account-membership.yaml)
+
+| Synthetic account | Reserved claims-engine client | First-admin result |
+| --- | --- | --- |
+| Harbor Provisioning Rehearsal TPA | `onboard-harbor-provisioning-mxz21p` | Account created, email delivered, link redeemed, administrator signed in |
+| Cedar Provisioning Rehearsal TPA | `onboard-cedar-provisioning-mxz21p` | Account created, email delivered, link redeemed, administrator signed in |
+
+- [x] **Staff account creation.** Calvin's pre-release staff session
+  created both account records in DocumentDB and sent each first-admin
+  invitation. The Customer Onboarding API reported both invitations as accepted after
+  signup. The API rejected unauthenticated access, a mismatched recipient,
+  and reassignment of a reserved claims client.
+- [x] **First-admin signup.** Both messages arrived in the private
+  pre-release inbox. Each link created an administrator profile with the
+  tested page grants and one active account membership. Redemption with
+  the other account or inbox was denied, and each link could be used once.
+- [x] **Account isolation.** Each administrator could create and view an
+  employer group and read the team roster in their own account. The API
+  denied access to the other account's groups and roster, switching into
+  that account, and access to staff provisioning.
+
+All 74 API tests passed. The deployed middleware ZIP SHA-256 was
+`3b0059fa90035d0f33af892cc45c62693bc2744884082adef753eae216507831`.
+Production was unchanged.
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs.
@@ -824,20 +860,21 @@ before activating the pilot.
   production-configured candidate, verify receipt in the approved mailboxes
   and redeem the links from those messages.
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles) ·
-  [Admin and analyst inbox rehearsal](#customer-onboarding-real-inbox-evidence) ·
+  [First-admin inbox rehearsal](#pre-release-staff-provisioning) ·
   [Chrome analyst signup rehearsal](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Production onboarding and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
-  account and grant stores. Configure and verify Calvin Eric's staff access
-  for pilot account creation and first-admin invitations. Verify that the
-  production resolver reads the approved scoped grants for the selected
-  account. Recheck invitation expiry, single-use redemption, per-account role
-  changes, revocation, restoration, session scope, cross-account denial, and
-  staff restrictions
-  for both customer roles on the production-configured candidate. Confirm
+  account and grant stores. Configure the separate account provisioner and
+  bind Calvin Eric's production staff identity. Repeat account creation,
+  first-admin email delivery and signup, and account isolation on the
+  production-configured candidate. Verify the resolver reads the approved
+  grants for the active account. Recheck invitation expiry, single-use
+  redemption, per-account role changes, revocation, restoration, session
+  scope, cross-account denial, and staff restrictions for both roles. Confirm
   authorized access to claims, files, groups, contracts, settings, and
   Analytics. Recheck default Contract Portal page access and account-data
   restrictions for people without an account.
+  [Pre-release staff provisioning](#pre-release-staff-provisioning) ·
   [Account switching checks](#harbor-and-cedar-account-membership) ·
   [Chrome role checks](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Historical exposure follow-up.** Have the security owner record the

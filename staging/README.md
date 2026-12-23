@@ -275,6 +275,10 @@ The [invitation mail update](#pre-release-invitation-mail-secret-verification)
 removed the embedded SMTP credential from the legacy mailer. A synthetic
 invitation sent through the Secrets Manager-configured pre-release middleware
 arrived in the private inbox and its signup link was redeemed successfully.
+The [SMTP rotation rehearsal](#pre-release-smtp-rotation-rehearsal) repeated
+delivery and single-use signup with the same SES configuration. The
+[production SMTP rotation runbook](production-smtp-rotation.md) is ready
+for approval.
 The [release blockers](#release-blockers) include
 legacy SMTP credential rotation, customer and mailbox approvals, the
 production claims-engine registry and routing, and verification on the
@@ -944,15 +948,22 @@ the matching code became active. Production was unchanged.
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
-- [ ] **Legacy SMTP credential rotation.** The embedded credential was
-  removed from the legacy mailer source. Rotate or revoke the previous
-  credential before release, verify the previous credential is disabled,
-  and have the security owner assess exposure through repository history
-  and prior builds. Confirm the approved replacement Secrets Manager
-  configuration and verify delivery on the production-configured candidate
-  if it uses the legacy SMTP mailer.
-  [Legacy mailer](../services/mailer.js) ·
-  [Pre-release delivery verification](#pre-release-invitation-mail-secret-verification)
+- [ ] **Production SMTP rotation and cutover approval.** Approve the
+  production From and reply addresses, internal smoke mailbox, cutover
+  window, deployment operator, rollback owner, and Microsoft mailbox
+  administrator. Approve production SES sending access, the scoped service
+  role and secret, the mail-only hotfix, and the mail-disabled rollback.
+  Verify the live service revision through approved read-only access and
+  confirm any other mail consumers with the mailbox administrator. The
+  last verified production revision and its rollback bundle still
+  contain the previous credential.
+  [SMTP rotation runbook](production-smtp-rotation.md#decisions-for-approval) ·
+  [Pre-release rotation rehearsal](#pre-release-smtp-rotation-rehearsal)
+- [ ] **Previous SMTP credential disablement.** Once the replacement passes
+  the approved production canary, have the mailbox administrator rotate or
+  revoke the previous credential and record provider-side confirmation.
+  Have the security owner assess exposure through repository history and
+  retained builds. [Cutover verification](production-smtp-rotation.md#production-cutover-after-approval)
 - [ ] **Price Lookup on the production-configured candidate.** The
   pre-release `503` is resolved. Confirm the approved pricing endpoint and
   read-only credential for the production-configured candidate. Verify that
@@ -1354,10 +1365,35 @@ Rotation or revocation of the previous SMTP credential remains open.
 [Invitation mail implementation `a6be849`](https://github.com/cericVeritas/veritas-dashboard-api/commit/a6be849cdbfb573f3f0dbf6218d5b8322631cffa) ·
 [Release blockers](#release-blockers)
 
+#### Pre-release SMTP rotation rehearsal
+
+Verified December 23, 2026 ET against the running pre-release middleware.
+The secret reference and deployed package digest matched the previously
+verified mail configuration. The middleware read its sender and transport
+from Secrets Manager and authenticated to SES through its scoped IAM role.
+
+- [x] **Inbox delivery and signup.** A fresh synthetic analyst invitation
+  reached the private inbox. The emailed link opened the signup page and
+  could be redeemed once. Replay and redemption against the other account
+  were rejected.
+- [x] **Sign-in and isolation.** The new analyst signed in with read-only
+  access to the inviting account. Access to the other account was denied.
+  The temporary verifier, synthetic profile, and invitation record were
+  removed. The received message was retained in the private inbox.
+
+The production legacy invitation route still needs a targeted hotfix and
+its own signup rehearsal. The SES account in `us-east-1` remains in the
+sandbox, with only the staging sender and private inbox domains verified.
+Production sender verification, sending access, and credential disablement
+are pending. [Production SMTP rotation runbook](production-smtp-rotation.md)
+
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot
   accounts, release owner, and rollback owner.
+- [ ] Before the SMTP cutover, confirm the approved sender and smoke mailbox,
+  verify the scoped role and secret, and rehearse both the mail-only hotfix
+  and the mail-disabled rollback. [SMTP cutover steps](production-smtp-rotation.md#production-cutover-after-approval)
 - [ ] Record frontend, middleware, and Java SHAs, artifact checksums, deployed
   versions, and configuration versions. Verify authentication and database
   log redaction in the exact assembled release and rollback artifacts. Confirm
@@ -1398,6 +1434,10 @@ Rotation or revocation of the previous SMTP credential remains open.
 
 - [ ] Pause pilot intake and outbound delivery on an isolation, pricing, routing,
   or operational threshold failure.
+- [ ] For an invitation mail failure, pause invitation creation. If the API
+  build regresses, restore the rehearsed mail-disabled artifact with the
+  current JWT key and database configuration. Keep the old SMTP credential
+  revoked after provider confirmation. [SMTP rollback](production-smtp-rotation.md#rollback)
 - [ ] Restore the verified Amplify bundle and the recorded API and workflow
   versions. Keep the current signing key and use a build with both log fixes.
   Preserve in-flight executions, archived originals, holds, delivery receipts,

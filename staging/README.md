@@ -16,13 +16,22 @@ sessions that expire after 45 minutes.
 
 Run `npm ci --omit=dev --prefix staging`. Package the top-level `.cjs` files in
 `staging/`, `staging/node_modules/`, `services/claimsSubmissions.cjs`,
-`services/verifyPassword.cjs`, and `services/featureRoles.cjs` at those relative
-paths in the Lambda ZIP.
+`services/verifyPassword.cjs`, `services/featureRoles.cjs`, and
+`services/invitationMailSecret.cjs` at those relative paths in the Lambda ZIP.
 The package bundles the SES client and S3 presigner. The Lambda Node.js runtime
 provides the other AWS SDK clients. Deploy
 `fiducia360-preview.yaml` with an immutable CodeKey, the
 `SubmissionListFunctionArn` output from the staging transaction stack, and
 the staging claims engine's OpenSearch URL and read-only secret ARN.
+
+Set `StagingInvitationMailSecretArn` on the isolated account stack to a
+Secrets Manager JSON secret with `transport` set to `ses` and `from` set to
+the approved staging sender. The middleware uses its existing SES role to
+send invitations. The legacy SMTP mailer reads `INVITATION_MAIL_SECRET_ARN`
+and expects `transport` set to `smtp` with `from`, `host`, `port`,
+`username`, and `password` in the secret. Grant the legacy service role
+`secretsmanager:GetSecretValue` for that secret. Port 587 requires STARTTLS,
+and port 465 uses implicit TLS.
 
 Authenticated Price Lookup requests accept up to 20 CPT/HCPCS codes. The
 staging endpoint returns median facility and non-facility rates from the CMS
@@ -262,8 +271,12 @@ The [legacy API dependency update](#pre-release-legacy-api-dependency-update)
 cleared both npm audits and passed all 75 API tests on Node.js 22. The
 hosted pre-release smoke test passed Express sign-in, account switching,
 and account isolation.
+The [invitation mail update](#pre-release-invitation-mail-secret-verification)
+removed the embedded SMTP credential from the legacy mailer. A synthetic
+invitation sent through the Secrets Manager-configured pre-release middleware
+arrived in the private inbox and its signup link was redeemed successfully.
 The [release blockers](#release-blockers) include
-the hard-coded SMTP credential, customer and mailbox approvals, the
+legacy SMTP credential rotation, customer and mailbox approvals, the
 production claims-engine registry and routing, and verification on the
 production-configured candidate. Calvin Eric
 approved the [membership model, writer permissions, staff provisioner, and
@@ -931,11 +944,15 @@ the matching code became active. Production was unchanged.
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
-- [ ] **Hard-coded SMTP credential.** The legacy mailer contains a credential
-  in source. Remove it, rotate or revoke it, and have the security owner
-  assess exposure through repository history and prior builds. Verify that
-  any pilot mail flow that uses this mailer reads credentials from the
-  approved secret store. [Legacy mailer](../services/mailer.js)
+- [ ] **Legacy SMTP credential rotation.** The embedded credential was
+  removed from the legacy mailer source. Rotate or revoke the previous
+  credential before release, verify the previous credential is disabled,
+  and have the security owner assess exposure through repository history
+  and prior builds. Confirm the approved replacement Secrets Manager
+  configuration and verify delivery on the production-configured candidate
+  if it uses the legacy SMTP mailer.
+  [Legacy mailer](../services/mailer.js) ·
+  [Pre-release delivery verification](#pre-release-invitation-mail-secret-verification)
 - [ ] **Price Lookup on the production-configured candidate.** The
   pre-release `503` is resolved. Confirm the approved pricing endpoint and
   read-only credential for the production-configured candidate. Verify that
@@ -1234,7 +1251,7 @@ endpoint and secret reference together.
 Production was unchanged. The [release blockers](#release-blockers)
 remain open, including the production-configured pricing check,
 customer and mailbox approvals, claims-engine routing and delivery,
-the SMTP credential, MFA and SSO,
+legacy SMTP credential rotation, MFA and SSO,
 audit logging, and recovery evidence.
 
 #### Pre-release Java submissions-list dependency update
@@ -1297,9 +1314,44 @@ own lockfile. The live middleware ZIP matched that lockfile across all
   temporary verifier was removed.
 
 The production-configured candidate still needs verification with the
-patched lockfile and approved customer mappings. The hard-coded SMTP
-credential remains a release blocker.
+patched lockfile and approved customer mappings. Rotation or revocation
+of the previous SMTP credential remains a release blocker.
 [Legacy API dependency commit `6eaa11c`](https://github.com/cericVeritas/veritas-dashboard-api/commit/6eaa11c793735faf6823460718dee00776be2ace) ·
+[Release blockers](#release-blockers)
+
+#### Pre-release invitation mail secret verification
+
+Verified December 23, 2026 ET in the isolated `us-east-1`
+`fiducia360-pre-release-accounts` stack. The deployed middleware ZIP
+matched SHA-256
+`cdd81a0f690b3cff419375e08d12d6575632a33e0981067edef985313e3fd3a0`.
+
+- [x] **Legacy mailer.** Removed the embedded SMTP credential and read the
+  transport settings, sender, and credentials from the Secrets Manager
+  secret identified by `INVITATION_MAIL_SECRET_ARN`. Regression tests
+  covered TLS, reading the current credential, and error redaction.
+  [Legacy mailer](../services/mailer.js) ·
+  [Mailer regression tests](../test/invitationMailSecret.test.cjs)
+- [x] **Pre-release configuration.** CloudFormation set
+  `StagingInvitationMailSecretArn` for the hosted middleware and granted
+  its role read access to that specific secret. The secret supplies the
+  approved sender and SES transport. The existing scoped SES role
+  authorizes delivery. [Account stack](fiducia360-pre-release-accounts.yaml) ·
+  [Private inbox stack](fiducia360-pre-release-invitation-inbox.yaml)
+- [x] **Delivery and signup.** A synthetic admin invited an analyst, and
+  the message arrived in the private pre-release inbox. The link from
+  that message opened signup and worked once. The API rejected a replay
+  and a redemption attempt with another account. The analyst signed in
+  with read-only access to the inviting account, and the other account's
+  data request returned HTTP `403`. The temporary verifier and synthetic
+  profile and invitation records were removed. The delivered message was
+  retained in the private inbox.
+- [x] **Regression and dependency checks.** All 78 API tests passed on
+  Node.js `22.24.0`, and the legacy API runtime dependency audit reported
+  zero findings.
+
+Rotation or revocation of the previous SMTP credential remains open.
+[Invitation mail implementation `a6be849`](https://github.com/cericVeritas/veritas-dashboard-api/commit/a6be849cdbfb573f3f0dbf6218d5b8322631cffa) ·
 [Release blockers](#release-blockers)
 
 ### Deployment

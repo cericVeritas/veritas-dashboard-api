@@ -252,8 +252,9 @@ the pre-release middleware dependency scan and passed a fresh DocumentDB
 sign-in, emailed signup, and account isolation rehearsal.
 The [frontend dependency update](#pre-release-frontend-dependency-update)
 passed both pnpm audits, all 36 frontend tests, and Chrome staff sign-in
-and onboarding. Price Lookup returned `503` because the isolated middleware
-has no pricing source configured.
+and onboarding. The [Price Lookup fix](#pre-release-price-lookup-verification)
+resolved the `503` and verified facility and non-facility rates for both
+a CPT and an HCPCS code in Chrome.
 The [release blockers](#release-blockers) include
 customer and mailbox approvals, the production claims-engine registry and
 routing, and verification on the production-configured candidate. Calvin Eric
@@ -922,12 +923,12 @@ the matching code became active. Production was unchanged.
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
-- [ ] **Pre-release Price Lookup.** The authenticated Chrome lookup for CPT
-  `99213` returned HTTP `503`. Configure an approved read-only OpenSearch
-  source for the isolated middleware and repeat the lookup to verify facility
-  and non-facility rates. Repeat the check on the production-configured
-  candidate before enabling Price Lookup for pilot users.
-  [Frontend verification](#pre-release-frontend-dependency-update)
+- [ ] **Price Lookup on the production-configured candidate.** The
+  pre-release `503` is resolved. Confirm the approved pricing endpoint and
+  read-only credential for the production-configured candidate. Verify that
+  authenticated CPT and HCPCS searches return facility and non-facility
+  rates there before enabling Price Lookup for pilot users.
+  [Pre-release Price Lookup verification](#pre-release-price-lookup-verification)
 - [ ] **Audit and decommissioning inputs.** The reviewed 837 workflow submits
   pricing claims with an empty line-audit findings map. The last staging review
   found zero decommissioning feed mappings across ten client configurations.
@@ -1172,17 +1173,45 @@ affected transitive packages. The build used Node.js `22.24.0` and pnpm
   same-origin API. Customer Onboarding showed `Profile created` for both
   Harbor Driver Upgrade TPA and Cedar Driver Upgrade TPA.
   [Hosted Customer Onboarding](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/admin/customer-onboarding)
-- [ ] **Price Lookup.** The signed-in Chrome request for CPT `99213`
-  reached the pricing API and returned `503`. The isolated middleware
-  lacks `PRICING_SEARCH_URL` and `PRICING_SEARCH_SECRET`, which enable its
-  OpenSearch pricing client. Live facility and non-facility rates remain
-  unverified on this candidate.
+- [x] **Price Lookup follow-up.** The initial signed-in Chrome request for
+  CPT `99213` returned `503` because the isolated middleware lacked the
+  pricing connection. Live pricing passed after the
+  [pre-release configuration update](#pre-release-price-lookup-verification).
 
 Production was unchanged. The frontend source is recorded in
 [redesign commit `d0df1cc`](https://github.com/cericVeritas/veritas-dashboard/commit/d0df1cca8cd0a65bab5769c18060287f0bace10e).
 The [release blockers](#release-blockers) cover the
 remaining dependency findings, identity and audit controls, recovery
 evidence, customer and mailbox approvals, and claims-engine routing.
+
+#### Pre-release Price Lookup verification
+
+Verified December 23, 2026 ET in the isolated `us-east-1`
+`fiducia360-pre-release-accounts` stack. The middleware uses the approved
+`veritas` OpenSearch HTTPS endpoint and the existing read-only staging
+credential from Secrets Manager. The new IAM policy permits the
+middleware to retrieve that specific secret. CloudFormation requires the
+endpoint and secret reference together.
+[Pre-release account stack](fiducia360-pre-release-accounts.yaml)
+
+- [x] **API and Chrome.** The authenticated pricing API returned HTTP
+  `200`. One Chrome search for `99213, G0402` displayed the same
+  per-unit base rates before markup. Both rates for each code came from the
+  CMS physician fee schedule.
+  [Hosted Price Lookup](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/lookup)
+- [x] **Regression checks.** All 75 API tests passed. The temporary
+  verifier was removed.
+
+| Code | Facility rate | Non-facility rate |
+| --- | ---: | ---: |
+| CPT `99213` | $68.54 | $93.78 |
+| HCPCS `G0402` | $137.07 | $172.55 |
+
+Production was unchanged. The [release blockers](#release-blockers)
+remain open, including the production-configured pricing check,
+customer and mailbox approvals, claims-engine routing and delivery,
+the remaining Java and legacy API dependency findings, MFA and SSO,
+audit logging, and recovery evidence.
 
 ### Deployment
 

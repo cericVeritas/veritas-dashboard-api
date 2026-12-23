@@ -946,6 +946,150 @@ the matching code became active. Production was unchanged.
   transaction stack and configuration, and rehearse restoring the full
   release in staging. [Candidate build evidence](#pilot-candidate-review)
 
+- [ ] **Security evidence for the customer pilot.** Complete the
+  [security release checks](#security-release-checks) on the
+  production-configured candidate and record the evidence before enabling
+  customer intake or making production control claims. The
+  [pre-release security results](#pre-release-security-check-results) leave
+  dependency remediation and verification, MFA and SSO, an attributable audit
+  trail, and a complete restore rehearsal open.
+
+### Security release checks
+
+Use the verified [pre-release staff provisioning](#pre-release-staff-provisioning)
+and [account-aware Chrome results](#account-aware-pre-release-chrome-evidence)
+as regression evidence. Record each candidate check with its environment,
+release revision, result, date, owner, and evidence location. Use synthetic
+claims and redact credentials, invitation links, and claim contents from
+the evidence.
+
+- [ ] **Identity and tenant isolation.** Verify MFA coverage and SSO scope
+  for staff, customer administrators, and read-only analysts. Record
+  session expiry and reauthentication behavior. Repeat the approved role
+  matrix for both accounts, including staff provisioning, single-use
+  invitations, revocation, account switching, claims, files, employer groups,
+  contracts, settings, Analytics, and team records. Check that the
+  production account provisioner and invitation writer use their approved
+  distinct privileges.
+- [ ] **Claims and data protection.** Map each account's approved claims
+  client to its intake, storage, archive, and delivery destinations.
+  Confirm encryption at rest and in transit for claim data, output files,
+  and backups. Verify the returned 837, expected 999, and exception report
+  reach only the assigned account's destination in the synthetic rehearsal.
+- [ ] **Audit logging and monitoring.** Verify events for sign-in,
+  provisioning, invitation issuance and redemption, role changes,
+  authorization denials, and claim or file access. Record actor, account,
+  action, outcome, and time. Confirm log redaction, review who can read
+  the logs, and record configured production retention and SIEM routing.
+  Reconcile retention with policy and the customer's requirements.
+- [ ] **Vulnerability management and change control.** Record the scanner,
+  coverage, and cadence for the candidate's applicable infrastructure and
+  dependencies. Verify how critical-patch deadlines are measured and how
+  exceptions are approved. Record the scope and date of the external
+  penetration test and link findings to remediation or risk acceptance.
+- [ ] **Recovery and incident response.** Confirm backup coverage,
+  frequency, and retention for the production claim files, account and
+  membership records, and submission data. Restore the required stores in
+  staging and record data integrity, per-account access, and recovery
+  results. Record the approved incident response and disaster recovery
+  plan editions and the pilot's escalation owner.
+- [ ] **Runtime dependencies and AI.** Record the service's runtime
+  components and third-party data flows. Confirm whether the application
+  or its supporting services use AI or machine learning. If they do,
+  record provider and model details, customer-data handling, governance
+  ownership, and supporting evidence before answering the AI follow-ups.
+
+#### Pre-release security check results
+
+Reviewed December 23, 2026 ET in the isolated `us-east-1` candidate. The
+live Lambda code digests matched these artifacts.
+
+| Component | Evidence |
+| --- | --- |
+| API and membership | Redesign checkout `9bb5471`. Middleware ZIP SHA-256 `20be9506b571e49dba2d9c70a5c28eecad6a1d935c56f18093e3f71ca8667c75` |
+| Hosted frontend | Redesign checkout `ba77edd`. Site ZIP SHA-256 `196301335e2d161124e5c16dc4c2a28128ba243a0d413c478a3ea57fa8de55d6` |
+| Claims submissions listing | Java 17 package SHA-256 `a88b2b77b19b57f9c4249776443848aee5e797fa9bb255ccb700e6a8923a8f2c` |
+
+**Identity and tenant isolation.** HTTPS direct links for onboarding and
+signup loaded, and signed-out requests to the onboarding and accounts APIs
+returned `401`. All 75 API tests passed, including session expiry, scoped
+grants, invitation redemption, and auth-log redaction. All 36 frontend
+tests passed, including protected routes and account workspace views. Express issues
+45-minute sessions and rechecks the user's active grants on authenticated
+requests. Live Chrome evidence covers first-admin signup, Employer Group
+isolation, and staff-only access on the matched middleware artifact. Earlier
+pilot evidence covers both accounts' analyst, claims, document, contract,
+team, and Analytics permissions. The live IAM roles for the membership
+reader, invitation writer, and account provisioner each have their own
+Secrets Manager credential. **Open:** MFA and SSO for staff and customer
+roles, timed reauthentication in the hosted build, and the full role matrix
+on the production-configured candidate.
+[First-admin Chrome evidence](#harbor-and-cedar-staff-provisioning-in-chrome) ·
+[Account access evidence](#harbor-and-cedar-account-membership)
+
+**Claims and data protection.** Both S3 buckets block public access and
+deny non-TLS requests. All five candidate DynamoDB tables use KMS encryption.
+DocumentDB storage is encrypted, requires TLS 1.2 or later, and accepts
+traffic through private security-group rules. S3 object metadata confirmed
+encryption for one seeded 837 and one linked document under each of the
+Harbor and Cedar client prefixes. **Open:** verify the approved production
+client registry and each client's intake, archive, and delivery destinations.
+Intake and outbound delivery are disabled for this candidate. Live
+delivery of the 837, 999, and exception report remains unverified on it.
+
+**Audit logging and monitoring.** The gateway log sample contained request
+ID, route, and status fields. Six Lambda groups retain logs for 14 days and
+the site and gateway groups retain them for 30 days. The eight checked groups
+had zero CloudWatch subscription filters. DocumentDB audit logging and
+audit-log export were disabled. **Open:** demonstrate business audit events
+with actor, account, action, outcome, and time for provisioning, sign-in,
+invitation redemption, role changes, denials, and claim and file access.
+Confirm log readers, approved retention, and SIEM delivery. The earlier
+JWT exposure still requires security-owner sign-off.
+[CloudWatch log group fields](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_DescribeLogGroups.html)
+
+**Vulnerability management and change control.** The deployed middleware's
+118 dependency entries matched the staging lockfile by version. Its npm
+audit reported one package at critical severity, `mongodb@6.22.0`. The
+published critical advisory concerns SRV URI handling. The reviewed
+DocumentDB connection uses a fixed host with `mongodb://` and TLS. Record the
+applicability decision and verify the patched build. The frontend
+`pnpm audit --prod` reported 5 critical and 85 high advisory counts across
+the lockfile, which includes build tooling. The broader legacy API lockfile
+reported 4 critical and 9 high package findings. An OSV check of 61 Maven
+dependencies embedded in the deployed listing JAR returned advisories for
+seven packages, covering Netty, Jackson, and Parsson. Amazon Inspector
+Lambda package and code scanning were disabled in the checked account and
+region. **Open:** resolve or document risk acceptance for the findings,
+verify runtime and build scope, and provide scanner cadence, patch
+deadlines, exception ownership, and the external penetration-test report.
+[MongoDB driver advisory](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c) ·
+[OSV API](https://google.github.io/osv.dev/api/)
+
+**Recovery and incident response.** DocumentDB had an encrypted automated
+snapshot and a one-day point-in-time recovery window. It had one instance
+in one availability zone with deletion protection disabled. All five
+DynamoDB tables had point-in-time recovery disabled and returned zero
+available on-demand or AWS Backup recovery points. The claims file bucket
+had versioning unset and returned zero AWS Backup recovery points. The
+private inbox bucket had versioning enabled. **Blocked:** the required
+end-to-end restore could not run because the candidate lacked recovery
+points for submission and workspace records and claim files. Recovering
+DocumentDB alone would leave those stores unverified. The approved
+incident response and disaster recovery plans, recovery targets, and
+pilot escalation owner still need evidence.
+[DynamoDB point-in-time recovery](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Point-in-time-recovery.html) ·
+[DocumentDB backup and restore](https://docs.aws.amazon.com/documentdb/latest/devguide/backup_restore.html)
+
+**Runtime dependencies and AI.** The reviewed paths use React, a Node.js 22
+site and Express API, a Java 17 submissions Lambda, DocumentDB, DynamoDB,
+S3, Secrets Manager, and SES to a private synthetic inbox. No AI model or
+provider call was found in those paths. **Open:** confirm the
+production-configured candidate's full third-party data flow and supporting
+services with the owners before answering customer AI questions.
+
+Production was unchanged. The release blockers above remain open.
+
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot

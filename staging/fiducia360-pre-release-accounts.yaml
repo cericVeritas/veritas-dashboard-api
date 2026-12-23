@@ -16,6 +16,16 @@ Parameters:
   ListingCodeKey:
     Type: String
     AllowedPattern: '^releases/[0-9a-f]{64}/submissions-list\.jar$'
+  PricingSearchUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(https://search-veritas-[a-z0-9-]+\.us-east-1\.es\.amazonaws\.com)?$'
+    Description: Approved Veritas OpenSearch HTTPS endpoint for pre-release pricing.
+  PricingSearchSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:veritas/claims-engine/staging/opensearch-[A-Za-z0-9]+)?$'
+    Description: Approved read-only staging OpenSearch credential in Secrets Manager.
 
   CustomerOnboardingStaffIds:
     Type: String
@@ -63,7 +73,20 @@ Parameters:
     Default: ''
     Description: Isolated account IDs and claims client IDs for the DocumentDB-backed Harbor and Cedar fixtures.
 
+Rules:
+  PricingSearchSettings:
+    Assertions:
+      - Assert: !Or
+          - !And
+            - !Equals [!Ref PricingSearchUrl, '']
+            - !Equals [!Ref PricingSearchSecretArn, '']
+          - !And
+            - !Not [!Equals [!Ref PricingSearchUrl, '']]
+            - !Not [!Equals [!Ref PricingSearchSecretArn, '']]
+        AssertDescription: Provide the pricing endpoint and read-only secret together, or leave both empty.
+
 Conditions:
+  PricingSearchEnabled: !Not [!Equals [!Ref PricingSearchUrl, '']]
   PilotMembershipEnabled: !Not [!Equals [!Ref PilotMembershipResolverArn, '']]
   PilotMembershipWritesEnabled: !And
     - !Condition PilotMembershipEnabled
@@ -289,6 +312,16 @@ Resources:
                     'Null':
                       'ses:Recipients': 'false'
           - !Ref 'AWS::NoValue'
+        - !If
+          - PricingSearchEnabled
+          - PolicyName: IsolatedPricingSearch
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref PricingSearchSecretArn
+          - !Ref 'AWS::NoValue'
         - PolicyName: IsolatedAccountPilot
           PolicyDocument:
             Version: '2012-10-17'
@@ -412,6 +445,8 @@ Resources:
           FIDUCIA360_SESSION_ENVIRONMENT: pre-release
           CLAIMS_INTAKE_DISABLED: 'true'
           SESSION_SIGNING_SECRET: !Ref SigningKey
+          PRICING_SEARCH_URL: !Ref PricingSearchUrl
+          PRICING_SEARCH_SECRET: !Ref PricingSearchSecretArn
           SESSION_DIRECTORY_TABLE: !Ref Directory
           ACCOUNT_WORKSPACE_TABLE: !Ref Workspace
           CUSTOMER_ONBOARDING_STAFF_IDS: !Ref CustomerOnboardingStaffIds

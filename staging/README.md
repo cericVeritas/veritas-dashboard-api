@@ -255,6 +255,9 @@ passed both pnpm audits, all 36 frontend tests, and Chrome staff sign-in
 and onboarding. The [Price Lookup fix](#pre-release-price-lookup-verification)
 resolved the `503` and verified facility and non-facility rates for both
 a CPT and an HCPCS code in Chrome.
+The [Java submissions-list update](#pre-release-java-submissions-list-dependency-update)
+cleared the pre-release Maven findings and verified filtered listing,
+pagination, and account isolation through the hosted API.
 The [release blockers](#release-blockers) include
 customer and mailbox approvals, the production claims-engine registry and
 routing, and verification on the production-configured candidate. Calvin Eric
@@ -958,20 +961,25 @@ the matching code became active. Production was unchanged.
   the rollout and rollback.
   Retrieve and verify the production rollback bundle, record the deployed
   transaction stack and configuration, and rehearse restoring the full
-  release in staging. [Candidate build evidence](#pilot-candidate-review)
+  release in staging. Record the patched Java listing artifact and its
+  source provenance in the candidate
+  manifest. [Candidate build evidence](#pilot-candidate-review) ·
+  [Java package verification](#pre-release-java-submissions-list-dependency-update)
 
 - [ ] **Security evidence for the customer pilot.** Complete the
   [security release checks](#security-release-checks) on the
   production-configured candidate and record the evidence before enabling
   customer intake or making production control claims. The pre-release
-  middleware driver finding and frontend dependency findings are resolved.
-  Java and broader legacy API dependency findings, MFA and SSO, an
-  attributable audit trail, and a complete restore rehearsal remain open.
-  Verify the updated driver and both lockfiles on the production-configured
-  candidate.
+  middleware driver, frontend, and Java submissions-list dependency findings
+  are resolved. The broader legacy API dependency findings, MFA and SSO,
+  an attributable audit trail, and a complete restore rehearsal remain open.
+  Verify the updated driver, frontend lockfiles, and Java listing package on
+  the production-configured candidate. Rerun listing, pagination, and
+  account isolation there with the approved client mappings.
   [Pre-release security results](#pre-release-security-check-results) ·
   [Driver upgrade verification](#pre-release-mongodb-driver-upgrade) ·
-  [Frontend verification](#pre-release-frontend-dependency-update)
+  [Frontend verification](#pre-release-frontend-dependency-update) ·
+  [Java listing verification](#pre-release-java-submissions-list-dependency-update)
 
 ### Security release checks
 
@@ -1021,10 +1029,10 @@ the evidence.
 #### Pre-release security check results
 
 Reviewed December 23, 2026 ET in the isolated `us-east-1` candidate. The
-live Lambda code digests matched these baseline artifacts. The
-[driver upgrade](#pre-release-mongodb-driver-upgrade) and
-[frontend dependency update](#pre-release-frontend-dependency-update)
-record the later pre-release revisions.
+live Lambda code digests matched these baseline artifacts. Later revisions
+are recorded in the [driver upgrade](#pre-release-mongodb-driver-upgrade),
+[frontend dependency update](#pre-release-frontend-dependency-update), and
+[Java listing update](#pre-release-java-submissions-list-dependency-update).
 
 | Component | Evidence |
 | --- | --- |
@@ -1080,12 +1088,14 @@ in pre-release. The baseline frontend `pnpm audit --prod` reported
 The [frontend dependency update](#pre-release-frontend-dependency-update)
 cleared both frontend audits. The broader legacy API lockfile
 reported 4 critical and 9 high package findings. An OSV check of 61 Maven
-dependencies embedded in the deployed listing JAR returned advisories for
-seven packages, covering Netty, Jackson, and Parsson. Amazon Inspector
+dependencies embedded in the original listing JAR returned advisories for
+seven packages, covering Netty, Jackson, and Parsson. The
+[patched listing JAR scan](#pre-release-java-submissions-list-dependency-update)
+returned zero findings across 65 Maven runtime coordinates. Amazon Inspector
 Lambda package and code scanning were disabled in the checked account and
-region. **Open:** resolve or document risk acceptance for the remaining
-Java and legacy API findings,
-verify runtime and build scope, and provide scanner cadence, patch
+region. **Open:** resolve or document risk acceptance for the broader legacy
+API findings, verify runtime and build scope on the production-configured
+candidate, and provide scanner cadence, patch
 deadlines, exception ownership, and the external penetration-test report.
 [MongoDB driver advisory](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c) ·
 [OSV API](https://google.github.io/osv.dev/api/)
@@ -1210,8 +1220,41 @@ endpoint and secret reference together.
 Production was unchanged. The [release blockers](#release-blockers)
 remain open, including the production-configured pricing check,
 customer and mailbox approvals, claims-engine routing and delivery,
-the remaining Java and legacy API dependency findings, MFA and SSO,
+the broader legacy API dependency findings, MFA and SSO,
 audit logging, and recovery evidence.
+
+#### Pre-release Java submissions-list dependency update
+
+Verified December 23, 2026 ET in the isolated `us-east-1`
+`fiducia360-pre-release-accounts` stack. The update deployed the Java 17
+submissions-list package with SHA-256
+`763d82f6795502b236ce5968d46358d0cd40b0e5a38853ee8536ac7aa2b28523`.
+CloudFormation updated the listing Lambda code. The deployed digest matched
+the scanned JAR, and all 121 application classes matched the prior package
+byte for byte.
+
+- [x] **Dependency scan.** Upgraded Netty to `4.1.142.Final`, Jackson core
+  and databind to `2.23.1`, and Eclipse Parsson to `1.1.9` with the Jakarta
+  JSON API at `2.1.3`. OSV reported zero findings across 65 coordinates from
+  the shaded JAR and resolved Maven runtime dependencies. The initial scan
+  found advisories in seven packages. [OSV API](https://google.github.io/osv.dev/api/)
+- [x] **Regression tests.** All 131 tests passed on the claims-engine source
+  build. All 16 listing, pagination, CSV, and transaction-view regressions
+  passed against the repackaged application classes with the upgraded dependencies.
+- [x] **Live listing and pagination.** The hosted API returned 21 synthetic
+  submissions for account A in pages of 15 and 6, and 17 for account B in
+  pages of 15 and 2. Each expected ID appeared once in newest-first order.
+  Combined date and status filters returned the expected 5 rows for A and
+  10 for B. The read-only user in A saw the same 21 authorized submissions.
+- [x] **Account isolation and cleanup.** Every returned row belonged to the
+  signed-in account. Both admins' requests for the other account and the
+  read-only user's request for B returned HTTP `403`. All 38 synthetic
+  records and the temporary verifier were removed.
+
+The production-configured candidate still needs the patched package and
+the same listing checks against its approved client mappings.
+[Java dependency pins `b08d7ab`](https://github.com/cericVeritas/veritas/commit/b08d7ab0b1543d73a7162b64c97e1108f4f7a887) ·
+[Release blockers](#release-blockers)
 
 ### Deployment
 
@@ -1243,6 +1286,9 @@ audit logging, and recovery evidence.
   Verify analyst write requests are denied by the API. Link an indexed claim
   and upload, link, and download a private document in Employer Groups.
   Verify that the second account's read, link, and download requests are denied.
+- [ ] Verify the candidate runs the scanned Java listing package. Check date
+  and status filters, complete cursor pagination, and cross-account denial
+  for both administrators and the read-only analyst.
 - [ ] Run synthetic Professional and Institutional 837s. Check pricing-source
   selection, fallback, contract precedence, audit and decommissioning outcomes,
   HCP reconciliation, existing HCP passthrough, 999 validation, and claim holds.

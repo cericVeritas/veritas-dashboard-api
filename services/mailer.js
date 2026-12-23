@@ -1,14 +1,16 @@
 import nodemailer from "nodemailer";
+import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
+const { createSmtpMailer } = require("./invitationMailSecret.cjs");
 
+const secrets = new SecretsManagerClient();
 
-const transporter = nodemailer.createTransport({
-  host: "smtp-mail.outlook.com",
-  port: 587,
-  secure: false, // Use true for port 465, false for port 587
-  auth: {
-    user: "ceric@veritasallies.com",
-    pass: "Servuscare2022!",
-  },
+export default createSmtpMailer({
+    createTransport: options => nodemailer.createTransport(options),
+    async readSecret() {
+        const secretArn = process.env.INVITATION_MAIL_SECRET_ARN;
+        if (!secretArn) throw new Error("Invitation mail requires a Secrets Manager secret.");
+        const result = await secrets.send(new GetSecretValueCommand({ SecretId: secretArn }),
+            { abortSignal: AbortSignal.timeout(4000) });
+        return result.SecretString;
+    },
 });
-
-export default transporter;

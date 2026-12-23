@@ -111,6 +111,7 @@ Resources:
         ScanEnabled: true
         TlsPolicy: Require
         Recipients:
+          - !Sub 'legacy-mailer-analyst@${InboxDomain}'
           - !Sub 'harbor-admin@${InboxDomain}'
           - !Sub 'harbor-analyst@${InboxDomain}'
           - !Sub 'cedar-admin@${InboxDomain}'

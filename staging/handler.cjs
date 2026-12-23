@@ -17,6 +17,7 @@ const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs')
 
 const invocation = new LambdaClient();
 const directory = new DynamoDBClient();
+const manager = new SecretsManagerClient();
 const pilotResolverArn = process.env.PILOT_MONGO_RESOLVER_ARN;
 const pilotWriterArn = process.env.PILOT_MONGO_WRITER_ARN;
 const pilotProvisionerArn = process.env.PILOT_MONGO_PROVISIONER_ARN;
@@ -88,13 +89,25 @@ function configuredInvitationSender() {
   const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
   const { createAnalystInvitationEmail } = require('./analystInvitationEmail.cjs');
   const mail = new SESv2Client({ maxAttempts: 1 });
+  const secretArn = process.env.INVITATION_MAIL_SECRET_ARN;
+  const send = message => mail.send(new SendEmailCommand(message), { abortSignal: AbortSignal.timeout(5000) });
   return createAnalystInvitationEmail({
     from: process.env.INVITATION_MAIL_FROM,
     portalOrigin: process.env.INVITATION_PORTAL_ORIGIN,
-    send: message => mail.send(new SendEmailCommand(message), { abortSignal: AbortSignal.timeout(5000) }),
+    send: secretArn ? async message => {
+      const { readInvitationMailSecret } = require('../services/invitationMailSecret.cjs');
+      const config = await readInvitationMailSecret(async () => {
+        const secret = await manager.send(new GetSecretValueCommand({ SecretId: secretArn }),
+          { abortSignal: AbortSignal.timeout(4000) });
+        return secret.SecretString;
+      });
+      if (config.transport !== 'ses' || config.from !== message.FromEmailAddress) {
+        throw new Error('Invitation mail configuration is unavailable.');
+      }
+      return send({ ...message, FromEmailAddress: config.from });
+    } : send,
   });
 }
-const manager = new SecretsManagerClient();
 const intake = claimsIntake(storage);
 const claimIntakeEnabled = process.env.CLAIMS_INTAKE_DISABLED !== 'true';
 const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE

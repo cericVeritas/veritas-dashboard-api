@@ -87,7 +87,6 @@ const InviteController = {
             const invitationUrl = `https://dev.d14ehiegu4hr4c.amplifyapp.com/signup?invitecode=${inviteCode}`;
             const recipientName = data.firstname || data.firstName || data.name || "there";
             const mailOptions = {
-                from: "ceric@veritasallies.com",
                 to: data.email,
                 subject: 'You are invited!',
                 text: `You're Invited!\n\nHi ${recipientName},\n\nWe are excited to invite you to our upcoming event. View the invitation and secure your spot: ${invitationUrl}`,

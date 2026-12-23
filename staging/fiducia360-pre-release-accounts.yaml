@@ -48,6 +48,11 @@ Parameters:
     Default: ''
     AllowedPattern: '^(pilot-inbox\.staging-mail\.fiducia360\.io)?$'
     Description: Dedicated receiving domain for the isolated pilot email addresses.
+  StagingInvitationMailSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:fiducia360-pre-release-accounts/invitation-mail-[A-Za-z0-9]+)?$'
+    Description: Secret containing the approved isolated invitation transport and sender.
 
   PilotMembershipResolverArn:
     Type: String
@@ -74,6 +79,12 @@ Parameters:
     Description: Isolated account IDs and claims client IDs for the DocumentDB-backed Harbor and Cedar fixtures.
 
 Rules:
+  StagingInvitationMailSettings:
+    Assertions:
+      - Assert: !Or
+          - !Equals [!Ref StagingInvitationMailSecretArn, '']
+          - !Not [!Equals [!Ref StagingInvitationPortalOrigin, '']]
+        AssertDescription: Set the pre-release portal origin when configuring the invitation mail secret.
   PricingSearchSettings:
     Assertions:
       - Assert: !Or
@@ -86,6 +97,7 @@ Rules:
         AssertDescription: Provide the pricing endpoint and read-only secret together, or leave both empty.
 
 Conditions:
+  StagingInvitationMailSecretEnabled: !Not [!Equals [!Ref StagingInvitationMailSecretArn, '']]
   PricingSearchEnabled: !Not [!Equals [!Ref PricingSearchUrl, '']]
   PilotMembershipEnabled: !Not [!Equals [!Ref PilotMembershipResolverArn, '']]
   PilotMembershipWritesEnabled: !And
@@ -295,6 +307,7 @@ Resources:
                       'ses:FromAddress': invitations@staging-mail.fiducia360.io
                     'ForAllValues:StringEquals':
                       'ses:Recipients':
+                        - !Sub 'legacy-mailer-analyst@${StagingInvitationInboxDomain}'
                         - !Sub 'harbor-admin@${StagingInvitationInboxDomain}'
                         - !Sub 'harbor-analyst@${StagingInvitationInboxDomain}'
                         - !Sub 'cedar-admin@${StagingInvitationInboxDomain}'
@@ -311,6 +324,16 @@ Resources:
                         - !Sub 'cedar-driver-provisioning-admin@${StagingInvitationInboxDomain}'
                     'Null':
                       'ses:Recipients': 'false'
+          - !Ref 'AWS::NoValue'
+        - !If
+          - StagingInvitationMailSecretEnabled
+          - PolicyName: IsolatedInvitationMailConfiguration
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref StagingInvitationMailSecretArn
           - !Ref 'AWS::NoValue'
         - !If
           - PricingSearchEnabled
@@ -458,6 +481,7 @@ Resources:
           PILOT_MONGO_STAFF_ID: !If [PilotAccountProvisioningEnabled, !Ref PilotStaffProvisionerId, '']
           PILOT_MONGO_ACCOUNT_CLIENTS: !If [PilotMembershipEnabled, !Ref PilotMembershipClients, '']
           INVITATION_MAIL_FROM: !If [StagingInvitationEmailEnabled, 'invitations@staging-mail.fiducia360.io', '']
+          INVITATION_MAIL_SECRET_ARN: !Ref StagingInvitationMailSecretArn
           INVITATION_PORTAL_ORIGIN: !Ref StagingInvitationPortalOrigin
           FIXTURE_CLIENT_A: !FindInMap [FixtureClients, Accounts, A]
           FIXTURE_CLIENT_B: !FindInMap [FixtureClients, Accounts, B]

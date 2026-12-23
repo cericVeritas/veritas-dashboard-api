@@ -277,6 +277,9 @@ invitation sent through the Secrets Manager-configured pre-release middleware
 arrived in the private inbox and its signup link was redeemed successfully.
 The [SMTP rotation rehearsal](#pre-release-smtp-rotation-rehearsal) repeated
 delivery and single-use signup with the same SES configuration. The
+[legacy mail hotfix and rollback rehearsal](#pre-release-legacy-mail-hotfix-and-rollback)
+also verified the legacy signup route and confirmed that an outstanding
+invitation could still be redeemed after new invitations were disabled. The
 [production SMTP rotation runbook](production-smtp-rotation.md) is ready
 for approval.
 The [release blockers](#release-blockers) include
@@ -958,7 +961,7 @@ the matching code became active. Production was unchanged.
   last verified production revision and its rollback bundle still
   contain the previous credential.
   [SMTP rotation runbook](production-smtp-rotation.md#decisions-for-approval) ·
-  [Pre-release rotation rehearsal](#pre-release-smtp-rotation-rehearsal)
+  [Verified artifacts and rollback rehearsal](#pre-release-legacy-mail-hotfix-and-rollback)
 - [ ] **Previous SMTP credential disablement.** Once the replacement passes
   the approved production canary, have the mailbox administrator rotate or
   revoke the previous credential and record provider-side confirmation.
@@ -1381,19 +1384,61 @@ from Secrets Manager and authenticated to SES through its scoped IAM role.
   The temporary verifier, synthetic profile, and invitation record were
   removed. The received message was retained in the private inbox.
 
-The production legacy invitation route still needs a targeted hotfix and
-its own signup rehearsal. The SES account in `us-east-1` remains in the
+The [legacy mail hotfix and rollback rehearsal](#pre-release-legacy-mail-hotfix-and-rollback)
+also verified the production application's legacy invitation and signup
+handlers in isolation. The SES account in `us-east-1` remains in the
 sandbox, with only the staging sender and private inbox domains verified.
 Production sender verification, sending access, and credential disablement
 are pending. [Production SMTP rotation runbook](production-smtp-rotation.md)
+
+#### Pre-release legacy mail hotfix and rollback
+
+Verified December 23, 2026 ET in a temporary pre-release stack with a
+dedicated DocumentDB fixture database. Both release candidates use the last
+verified production API revision `56cb40fcc9c0425a1bd9652a4a0e3cc29b5ce5c7`
+as their baseline. The hotfix revision is `da4716e703cc12ed1b30ef04bef87c54b15edf8a`.
+The mail-disabled rollback revision is `347710c0ac71278f6a24a7dc3e945240c4701499`.
+
+The SHA-256 checksums below cover the release bundles and their source archives.
+
+~~~text
+d53d4383acf700865c21d76db603e691ecd879f0616b71584e197eb80031c361  smtp-hotfix.bundle
+edbadb628244ae11ae19de0c27ec772cf2309c216350aad11f1fcba0de53c010  smtp-hotfix-source.zip
+6bf9b615cd1a968d82e19d3fd58496327ff311f2fd0252fa025c536ba86233cf  smtp-mail-disabled-rollback.bundle
+16b6363e61598e4fba33c3235bdbdaaad87377fe047e622229dfb2e74b99b5d3  smtp-mail-disabled-rollback-source.zip
+~~~
+
+- [x] **Legacy delivery and signup.** The hotfix sent synthetic invitations
+  through the Secrets Manager-configured SES sender to the private inbox.
+  One emailed legacy `/signup` link was redeemed on the hotfix. Replay was
+  denied, and a fresh sign-in confirmed the role and account stored on the
+  invitation.
+- [x] **Mail-disabled rollback.** The same pre-release service switched to
+  the rollback artifact with its fixture database intact. New invitation
+  requests returned HTTP `503` before any invitation was written. The
+  second link sent by the hotfix still opened signup and was redeemed once.
+  The new user signed in with the invited role and account.
+- [x] **Regression checks and cleanup.** All five existing auth and
+  log-redaction tests passed on each candidate on Node.js `22.24.0` and
+  `23.11.1`. Both archive checks found the previous embedded credential
+  absent. The temporary stack, fixture database, and database user were
+  removed. The shared pre-release middleware kept its prior deployed digest.
+
+The live production baseline, database transaction support, production SES
+configuration, and cutover approvals still need confirmation. Rotation or
+revocation of the previous SMTP credential remains a release blocker.
+[Production SMTP rotation runbook](production-smtp-rotation.md) ·
+[Release blockers](#release-blockers)
 
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot
   accounts, release owner, and rollback owner.
 - [ ] Before the SMTP cutover, confirm the approved sender and smoke mailbox,
-  verify the scoped role and secret, and rehearse both the mail-only hotfix
-  and the mail-disabled rollback. [SMTP cutover steps](production-smtp-rotation.md#production-cutover-after-approval)
+  verify the scoped role and secret, and confirm the live API baseline and
+  database transaction support. Match the selected artifacts to the
+  rehearsed checksums. [Verified artifacts](#pre-release-legacy-mail-hotfix-and-rollback) ·
+  [SMTP cutover steps](production-smtp-rotation.md#production-cutover-after-approval)
 - [ ] Record frontend, middleware, and Java SHAs, artifact checksums, deployed
   versions, and configuration versions. Verify authentication and database
   log redaction in the exact assembled release and rollback artifacts. Confirm

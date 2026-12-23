@@ -45,6 +45,7 @@ function pilotFixtures(rows, accountClients) {
 
 exports.handler = async event => {
   if (event?.action === 'writer') return require('./bootstrapPilotMembershipWriter.cjs').bootstrapWriter();
+  if (event?.action === 'provisioner') return require('./bootstrapPilotMembershipWriter.cjs').bootstrapProvisioner();
   let admin;
   let reader;
   let phase = 'configuration';

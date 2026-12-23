@@ -5,6 +5,8 @@ const { createHandler } = require('./stagingMongoMembership.cjs');
 const databaseName = 'fiducia360_pilot_accounts';
 const readerName = 'fiducia360_pilot_accounts_reader';
 const writerName = 'fiducia360_pilot_accounts_writer';
+const provisionerName = 'fiducia360_pilot_accounts_provisioner';
+const staffEmail = 'calvin-provisioner@account-pilot.fiducia360.invalid';
 const pilotInboxEmails = ['harbor-admin', 'harbor-analyst', 'cedar-admin', 'cedar-analyst']
   .map(localPart => localPart + '@pilot-inbox.staging-mail.fiducia360.io');
 const pilotAnalystEmails = [
@@ -26,6 +28,46 @@ function pilotAccountClients(raw) {
   return mapping;
 }
 
+function pilotProvisioningSlots(raw) {
+  if (!raw) return new Map();
+  const entries = JSON.parse(raw);
+  const pilots = ['harbor', 'cedar'];
+  if (!Array.isArray(entries) || entries.length !== pilots.length) throw new Error('Invalid pilot provisioning slots.');
+  const slots = new Map();
+  for (const pilot of pilots) {
+    const email = pilot + '-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io';
+    const entry = entries.find(slot => slot?.email === email);
+    if (!entry || !/^[a-f0-9]{24}$/.test(entry.accountId) || slots.has(entry.accountId) ||
+        !new RegExp('^onboard-' + pilot + '-provisioning-[a-z0-9]{6,20}$').test(entry.clientId)) {
+      throw new Error('Invalid pilot provisioning slot.');
+    }
+    slots.set(entry.accountId, { accountId: entry.accountId, clientId: entry.clientId, email });
+  }
+  return slots;
+}
+
+function pilotDirectoryClients(raw, slots) {
+  const accountClients = pilotAccountClients(raw);
+  for (const [id, { clientId }] of slots) {
+    if (accountClients.has(id) || [...accountClients.values()].includes(clientId)) {
+      throw new Error('Overlapping pilot account or claims client.');
+    }
+    accountClients.set(id, clientId);
+  }
+  return accountClients;
+}
+
+function pilotDirectoryIdentity(slots) {
+  const emails = new Set([...slots.values()].map(slot => slot.email));
+  if (slots.size) emails.add(staffEmail);
+  return email => isPilotAccountEmail(email) || emails.has(email);
+}
+
+function pilotProvisioningStaff(value, slots) {
+  if (slots.size && !/^[a-f0-9]{24}$/.test(value ?? '')) throw new Error('Missing pilot staff provisioner.');
+  return slots.size ? value : null;
+}
+
 function pilotConnection({ username, password, database }, endpoint, expectedUser = readerName) {
   if (username !== expectedUser || database !== databaseName || typeof password !== 'string' || password.length < 32 ||
       !/^fiducia360-pre-release-pilot\.cluster-[a-z0-9]+\.us-east-1\.docdb\.amazonaws\.com$/.test(endpoint ?? '')) {
@@ -41,21 +83,25 @@ function pilotConnection({ username, password, database }, endpoint, expectedUse
 let handler;
 exports.handler = async event => {
   try {
-    handler ??= createHandler(mongoAccountMembershipDirectory({
-      accountClients: pilotAccountClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS),
-      acceptsIdentity: isPilotAccountEmail,
-      includeInactiveReaders: true,
-      async loadConnection() {
-        const secret = process.env.PILOT_MONGO_READER_SECRET;
-        if (!/^arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:fiducia360-pre-release-account-membership\/reader-[A-Za-z0-9]+$/.test(secret ?? '')) {
-          throw new Error('The isolated membership reader secret is required.');
-        }
-        const { GetSecretValueCommand, SecretsManagerClient } = require('@aws-sdk/client-secrets-manager');
-        const response = await new SecretsManagerClient().send(new GetSecretValueCommand({ SecretId: secret }),
-          { abortSignal: AbortSignal.timeout(4000) });
-        return pilotConnection(JSON.parse(response.SecretString), process.env.PILOT_MONGO_ENDPOINT);
-      },
-    }), isPilotAccountEmail);
+    if (!handler) {
+      const slots = pilotProvisioningSlots(process.env.PILOT_MONGO_PROVISIONING_SLOTS);
+      const acceptsIdentity = pilotDirectoryIdentity(slots);
+      handler = createHandler(mongoAccountMembershipDirectory({
+        accountClients: pilotDirectoryClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS, slots),
+        acceptsIdentity,
+        includeInactiveReaders: true,
+        async loadConnection() {
+          const secret = process.env.PILOT_MONGO_READER_SECRET;
+          if (!/^arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:fiducia360-pre-release-account-membership\/reader-[A-Za-z0-9]+$/.test(secret ?? '')) {
+            throw new Error('The isolated membership reader secret is required.');
+          }
+          const { GetSecretValueCommand, SecretsManagerClient } = require('@aws-sdk/client-secrets-manager');
+          const response = await new SecretsManagerClient().send(new GetSecretValueCommand({ SecretId: secret }),
+            { abortSignal: AbortSignal.timeout(4000) });
+          return pilotConnection(JSON.parse(response.SecretString), process.env.PILOT_MONGO_ENDPOINT);
+        },
+      }), acceptsIdentity);
+    }
     return await handler(event);
   } catch {
     console.error('Fiducia360 isolated pilot membership request failed');
@@ -65,5 +111,6 @@ exports.handler = async event => {
 
 Object.assign(exports, {
   databaseName, writerName, pilotAccountClients, pilotConnection, pilotInboxEmails,
-  pilotAnalystEmails, isPilotAccountEmail, switcherEmail,
+  pilotAnalystEmails, isPilotAccountEmail, switcherEmail, provisionerName, staffEmail,
+  pilotProvisioningSlots, pilotDirectoryClients, pilotDirectoryIdentity, pilotProvisioningStaff,
 });

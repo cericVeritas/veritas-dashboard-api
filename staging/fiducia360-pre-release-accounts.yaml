@@ -47,6 +47,17 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '^(arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-writer)?$'
+  PilotAccountProvisionerArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-provisioner)?$'
+  PilotProvisioningSlots:
+    Type: String
+    Default: ''
+  PilotStaffProvisionerId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([a-f0-9]{24})?$'
   PilotMembershipClients:
     Type: String
     Default: ''
@@ -57,6 +68,11 @@ Conditions:
   PilotMembershipWritesEnabled: !And
     - !Condition PilotMembershipEnabled
     - !Not [!Equals [!Ref PilotMembershipWriterArn, '']]
+  PilotAccountProvisioningEnabled: !And
+    - !Condition PilotMembershipWritesEnabled
+    - !Not [!Equals [!Ref PilotAccountProvisionerArn, '']]
+    - !Not [!Equals [!Ref PilotProvisioningSlots, '']]
+    - !Not [!Equals [!Ref PilotStaffProvisionerId, '']]
   StagingInvitationEmailEnabled: !Not [!Equals [!Ref StagingInvitationPortalOrigin, '']]
   StagingRealInboxEmailEnabled: !And
     - !Condition StagingInvitationEmailEnabled
@@ -264,6 +280,8 @@ Resources:
                         - !Sub 'cedar-membership-analyst@${StagingInvitationInboxDomain}'
                         - !Sub 'harbor-chrome-analyst@${StagingInvitationInboxDomain}'
                         - !Sub 'cedar-chrome-analyst@${StagingInvitationInboxDomain}'
+                        - !Sub 'harbor-provisioning-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-provisioning-admin@${StagingInvitationInboxDomain}'
                     'Null':
                       'ses:Recipients': 'false'
           - !Ref 'AWS::NoValue'
@@ -284,6 +302,7 @@ Resources:
                   - !GetAtt Analytics.Arn
                   - !If [PilotMembershipEnabled, !Ref PilotMembershipResolverArn, !Ref 'AWS::NoValue']
                   - !If [PilotMembershipWritesEnabled, !Ref PilotMembershipWriterArn, !Ref 'AWS::NoValue']
+                  - !If [PilotAccountProvisioningEnabled, !Ref PilotAccountProvisionerArn, !Ref 'AWS::NoValue']
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:PutItem]
                 Resource: !GetAtt Directory.Arn
@@ -395,6 +414,9 @@ Resources:
           CUSTOMER_ONBOARDING_CLIENT_IDS: !Ref CustomerOnboardingClientIds
           PILOT_MONGO_RESOLVER_ARN: !Ref PilotMembershipResolverArn
           PILOT_MONGO_WRITER_ARN: !If [PilotMembershipWritesEnabled, !Ref PilotMembershipWriterArn, '']
+          PILOT_MONGO_PROVISIONER_ARN: !If [PilotAccountProvisioningEnabled, !Ref PilotAccountProvisionerArn, '']
+          PILOT_MONGO_PROVISIONING_SLOTS: !If [PilotAccountProvisioningEnabled, !Ref PilotProvisioningSlots, '']
+          PILOT_MONGO_STAFF_ID: !If [PilotAccountProvisioningEnabled, !Ref PilotStaffProvisionerId, '']
           PILOT_MONGO_ACCOUNT_CLIENTS: !If [PilotMembershipEnabled, !Ref PilotMembershipClients, '']
           INVITATION_MAIL_FROM: !If [StagingInvitationEmailEnabled, 'invitations@staging-mail.fiducia360.io', '']
           INVITATION_PORTAL_ORIGIN: !Ref StagingInvitationPortalOrigin
@@ -433,6 +455,7 @@ Resources:
           FIXTURE_CLIENT_B: !FindInMap [FixtureClients, Accounts, B]
           ANALYTICS_CLAIMS_BUCKET: !Ref Files
           ANALYTICS_TRANSACTION_TABLE: !Ref Transactions
+          PILOT_MONGO_PROVISIONING_SLOTS: !If [PilotAccountProvisioningEnabled, !Ref PilotProvisioningSlots, '']
 
   ListingLogs:
     Type: AWS::Logs::LogGroup

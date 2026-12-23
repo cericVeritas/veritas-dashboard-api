@@ -1,0 +1,100 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { pilotAccountProvisioner } = require('../pilotAccountProvisioner.cjs');
+const { pilotMembershipWrites, collectionName } = require('../pilotMembershipWrites.cjs');
+const { pilotProvisioningSlots } = require('../pilotMongoMembership.cjs');
+const { FEATURE_ROLES } = require('../../services/featureRoles.cjs');
+
+const staffId = 'a'.repeat(24);
+const harbor = {
+  accountId: 'b'.repeat(24), email: 'harbor-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io',
+  clientId: 'onboard-harbor-provisioning-test123',
+};
+const cedar = {
+  accountId: 'c'.repeat(24), email: 'cedar-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io',
+  clientId: 'onboard-cedar-provisioning-test123',
+};
+const slots = pilotProvisioningSlots(JSON.stringify([harbor, cedar]));
+
+function accountStore() {
+  const rows = new Map();
+  return {
+    rows,
+    find(query) {
+      return { toArray: async () => query._id.$in.map(id => rows.get(String(id))).filter(row =>
+        row && row.active === query.active && row.createdBy === query.createdBy) };
+    },
+    async findOne(query) { return rows.get(String(query._id)); },
+    async insertOne(row) {
+      const id = String(row._id);
+      if (rows.has(id)) throw Object.assign(new Error('Duplicate account'), { code: 11000 });
+      rows.set(id, row);
+    },
+  };
+}
+
+test('only the designated staff identity can reserve the two account and client pairs', async () => {
+  const accounts = accountStore();
+  const provision = pilotAccountProvisioner({ slots, staffId, now: () => 100,
+    loadConnection: async () => ({}), connect: async () => ({ db: { collection(name) {
+      assert.equal(name, 'accounts');
+      return accounts;
+    } } }) });
+  const request = { action: 'create', actorId: staffId, name: 'Synthetic Harbor', email: harbor.email, clientId: harbor.clientId };
+  assert.equal((await provision({ ...request, actorId: cedar.accountId })).statusCode, 403);
+  assert.equal((await provision({ ...request, email: cedar.email })).statusCode, 400);
+  assert.equal(accounts.rows.size, 0);
+
+  const concurrent = await Promise.all([provision(request), provision(request)]);
+  assert.deepEqual(concurrent.map(row => row.statusCode).sort(), [200, 201]);
+  assert.ok(concurrent.every(row => row.body.account.accountId === harbor.accountId));
+  assert.equal((await provision({ ...request, name: 'Different name' })).statusCode, 409);
+  assert.equal((await provision({ ...request, name: 'Synthetic Cedar', email: cedar.email,
+    clientId: cedar.clientId })).statusCode, 201);
+  const listed = await provision({ action: 'list', actorId: staffId });
+  assert.deepEqual(listed.body.accounts.map(row => row.accountId), [harbor.accountId, cedar.accountId]);
+  assert.deepEqual(listed.body.availableClients, []);
+});
+
+test('the membership writer redeems a first-admin invitation only for its reserved staff, account and inbox', async () => {
+  const accounts = accountStore();
+  const users = [];
+  const records = new Map();
+  const invites = {
+    async findOne(query) { return records.get(query._id); },
+    async insertOne(value) { records.set(value._id, value); },
+    async replaceOne(query, value) {
+      if (records.get(query._id)?.version !== query.version) return { matchedCount: 0 };
+      records.set(value._id, value);
+      return { matchedCount: 1 };
+    },
+  };
+  const provision = pilotAccountProvisioner({ slots, staffId, loadConnection: async () => ({}),
+    connect: async () => ({ db: { collection: () => accounts } }) });
+  for (const slot of [harbor, cedar]) {
+    assert.equal((await provision({ action: 'create', actorId: staffId, name: slot.clientId,
+      email: slot.email, clientId: slot.clientId })).statusCode, 201);
+  }
+  const writer = pilotMembershipWrites({ slots, staffId, accountClients: new Map([...slots].map(([id, slot]) => [id, slot.clientId])),
+    loadConnection: async () => ({}), connect: async () => ({
+      db: { collection: name => ({ accounts, users: { findOne: async () => null,
+        insertOne: async row => users.push(row) }, [collectionName]: invites })[name] },
+      client: { startSession: () => ({ withTransaction: callback => callback(), endSession: async () => {} }) },
+    }) });
+  const invite = { action: 'reserve', role: 'operator', actorId: staffId, accountId: harbor.accountId, email: harbor.email };
+  assert.equal((await writer({ ...invite, actorId: cedar.accountId })).statusCode, 403);
+  assert.equal((await writer({ ...invite, email: cedar.email })).statusCode, 403);
+  const { body: { token } } = await writer(invite);
+  const form = { action: 'accept', accountId: harbor.accountId, email: harbor.email, token, name: 'Synthetic First Admin',
+    password: 'synthetic-first-admin-password' };
+  assert.equal((await writer({ ...form, accountId: cedar.accountId })).statusCode, 400);
+  assert.equal((await writer({ ...form, email: cedar.email })).statusCode, 400);
+  assert.equal((await writer(form)).body.accepted, true);
+  assert.equal((await writer(form)).statusCode, 400);
+  assert.equal(users.length, 1);
+  assert.equal(users[0].accountId.length, 1);
+  assert.equal(String(users[0].accountId[0]), harbor.accountId);
+  assert.equal(users[0].accountGrants[0].role, 'operator');
+  assert.deepEqual(users[0].accountGrants[0].roles, Object.values(FEATURE_ROLES));
+  assert.equal((await writer({ ...invite, action: 'sent', token, messageId: 'synthetic-test-message' })).body.invitation.status, 'Accepted');
+});

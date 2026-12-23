@@ -4,8 +4,8 @@ const bcrypt = require('bcryptjs');
 const { FEATURE_ROLES } = require('../services/featureRoles.cjs');
 const { verifyPassword } = require('../services/verifyPassword.cjs');
 const { openMembershipConnection } = require('./mongoMembership.cjs');
-const { isPilotAccountEmail, pilotAccountClients, pilotAnalystEmails, pilotConnection, writerName } =
-  require('./pilotMongoMembership.cjs');
+const { pilotDirectoryIdentity, pilotDirectoryClients, pilotAnalystEmails, pilotConnection, writerName,
+  pilotProvisioningSlots, pilotProvisioningStaff } = require('./pilotMongoMembership.cjs');
 
 const collectionName = 'analystInvitations';
 const lifetime = 7 * 24 * 60 * 60 * 1000;
@@ -34,36 +34,45 @@ function invitationView(record, now) {
   };
 }
 
-function pilotMembershipWrites({ loadConnection, accountClients, connect = openMembershipConnection, now = Date.now }) {
+function pilotMembershipWrites({ loadConnection, accountClients, slots = new Map(), staffId,
+  connect = openMembershipConnection, now = Date.now }) {
   let connection;
+  const acceptsIdentity = pilotDirectoryIdentity(slots);
   const database = () => {
     connection ??= loadConnection().then(connect).catch(error => { connection = undefined; throw error; });
     return connection;
   };
 
   return async function handle(event = {}) {
-    const { action, accountId, actorId, email, token, password, name, analystId, active, roles, messageId } = event;
+    const { action, accountId, actorId, email, token, password, name, analystId, active, roles, messageId, role } = event;
     if (!accountClients.has(accountId)) return forbidden();
     const account = new ObjectId(accountId);
     const { db, client } = await database();
     const users = db.collection('users');
     const invites = db.collection(collectionName);
     const accountRecord = await db.collection('accounts').findOne({ _id: account, active: true },
-      { projection: { name: 1 }, maxTimeMS: 3000 });
+      { projection: { name: 1, clientId: 1, createdBy: 1, firstAdminEmail: 1 }, maxTimeMS: 3000 });
     if (!accountRecord) return forbidden();
+    const slot = slots.get(accountId);
+    const firstAdmin = Boolean(slot && staffId && email === slot.email && accountRecord.clientId === slot.clientId &&
+      accountRecord.firstAdminEmail === email && accountRecord.createdBy === staffId);
+    const staffInvite = role === 'operator';
 
-    if (action !== 'accept') {
+    if (staffInvite) {
+      if (!firstAdmin || actorId !== staffId || !['list', 'reserve', 'sent', 'failed'].includes(action)) return forbidden();
+    } else if (action !== 'accept') {
       const actor = objectIdPattern.test(actorId ?? '') && await users.findOne({
         _id: new ObjectId(actorId), active: true, accountId: account,
       }, { projection: { email: 1, accountGrants: 1 }, maxTimeMS: 3000 });
       const grants = actor?.accountGrants?.filter(grant => accountId === String(grant.accountId));
       const grant = grants?.length === 1 && grants[0];
-      if (!isPilotAccountEmail(actor?.email) || grant?.active !== true || grant.role !== 'operator' ||
+      if (!acceptsIdentity(actor?.email) || grant?.active !== true || grant.role !== 'operator' ||
           !grant.roles?.includes(FEATURE_ROLES.employerGroup)) return forbidden();
     }
 
     if (action === 'list') {
-      const records = await invites.find({ accountId: account }, { maxTimeMS: 3000 }).toArray();
+      const records = await invites.find({ accountId: account, ...(staffInvite ? { email } : {}) },
+        { maxTimeMS: 3000 }).toArray();
       return okay({ records: records.map(record => invitationView(record, now())) });
     }
 
@@ -75,15 +84,16 @@ function pilotMembershipWrites({ loadConnection, accountClients, connect = openM
       const target = await users.findOne({ _id: new ObjectId(analystId), active: true, accountId: account },
         { projection: { email: 1, accountGrants: 1 }, maxTimeMS: 3000 });
       const grants = target?.accountGrants?.filter(grant => accountId === String(grant.accountId));
-      if (!isPilotAccountEmail(target?.email) || grants?.length !== 1 || grants[0].role !== 'reader') return unavailable();
+      if (!acceptsIdentity(target?.email) || grants?.length !== 1 || grants[0].role !== 'reader') return unavailable();
       const changed = await users.updateOne({
         _id: target._id, active: true, accountId: account, accountGrants: { $elemMatch: { accountId: account, role: 'reader' } },
       }, { $set: { 'accountGrants.$.roles': [...new Set(roles)], 'accountGrants.$.active': active } });
       return changed.matchedCount ? okay({ updated: true }) : unavailable();
     }
 
-    if (!pilotAnalystEmails.includes(email)) return action === 'accept' ? invalid()
-      : fail(400, 'Enter an approved synthetic analyst inbox.');
+    if (!staffInvite && !(action === 'accept' && firstAdmin) && !pilotAnalystEmails.includes(email)) {
+      return action === 'accept' ? invalid() : fail(400, 'Enter an approved synthetic analyst inbox.');
+    }
     const id = accountId + ':' + email;
 
     async function save(before, changes, session) {
@@ -114,7 +124,8 @@ function pilotMembershipWrites({ loadConnection, accountClients, connect = openM
       }
       const linkToken = randomBytes(32).toString('hex');
       const expiresAt = createdAt + lifetime;
-      const pending = { tokenHash: hash(linkToken), createdAt, expiresAt, invitedBy: actorId };
+      const pending = { tokenHash: hash(linkToken), createdAt, expiresAt, invitedBy: actorId,
+        role: staffInvite ? 'operator' : 'reader' };
       const record = await save(before, { pending, emailStatus: 'Sending' });
       return record ? okay({ token: linkToken, accountName: accountRecord.name, expiresAt }) : conflict();
     }
@@ -142,7 +153,8 @@ function pilotMembershipWrites({ loadConnection, accountClients, connect = openM
 
     if (typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) return invalid();
     const matched = record => !record?.acceptedAt && [record?.ready, record?.pending]
-      .find(grant => grant?.tokenHash === tokenHash && grant.expiresAt > now());
+      .find(grant => grant?.tokenHash === tokenHash && grant.expiresAt > now() &&
+        (firstAdmin ? grant.role === 'operator' && grant.invitedBy === staffId : (grant.role ?? 'reader') === 'reader'));
     const before = await invites.findOne({ _id: id });
     if (!matched(before)) return invalid();
     const existing = await users.findOne({ email }, { projection: { password: 1, active: 1 } });
@@ -160,7 +172,8 @@ function pilotMembershipWrites({ loadConnection, accountClients, connect = openM
         const current = await invites.findOne({ _id: id }, { session });
         const confirmed = matched(current);
         if (!confirmed) return invalid();
-        const grant = { accountId: account, role: 'reader', active: true, roles: defaultRoles };
+        const grant = { accountId: account, role: firstAdmin ? 'operator' : 'reader', active: true,
+          roles: firstAdmin ? Object.values(FEATURE_ROLES) : defaultRoles };
         if (existing) {
           const updated = await users.updateOne({
             _id: existing._id, active: true, password: existing.password,
@@ -190,19 +203,24 @@ function pilotMembershipWrites({ loadConnection, accountClients, connect = openM
 let handler;
 exports.handler = async event => {
   try {
-    handler ??= pilotMembershipWrites({
-      accountClients: pilotAccountClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS),
-      async loadConnection() {
-        const arn = process.env.PILOT_MONGO_WRITER_SECRET;
-        if (!/^arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:fiducia360-pre-release-account-membership\/writer-[A-Za-z0-9]+$/.test(arn ?? '')) {
-          throw new Error('The isolated membership writer secret is required.');
-        }
-        const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
-        const response = await new SecretsManagerClient().send(new GetSecretValueCommand({ SecretId: arn }),
-          { abortSignal: AbortSignal.timeout(4000) });
-        return pilotConnection(JSON.parse(response.SecretString), process.env.PILOT_MONGO_ENDPOINT, writerName);
-      },
-    });
+    if (!handler) {
+      const slots = pilotProvisioningSlots(process.env.PILOT_MONGO_PROVISIONING_SLOTS);
+      handler = pilotMembershipWrites({
+          accountClients: pilotDirectoryClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS, slots),
+          slots,
+          staffId: pilotProvisioningStaff(process.env.PILOT_MONGO_STAFF_ID, slots),
+          async loadConnection() {
+            const arn = process.env.PILOT_MONGO_WRITER_SECRET;
+            if (!/^arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:fiducia360-pre-release-account-membership\/writer-[A-Za-z0-9]+$/.test(arn ?? '')) {
+              throw new Error('The isolated membership writer secret is required.');
+            }
+            const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
+            const response = await new SecretsManagerClient().send(new GetSecretValueCommand({ SecretId: arn }),
+              { abortSignal: AbortSignal.timeout(4000) });
+            return pilotConnection(JSON.parse(response.SecretString), process.env.PILOT_MONGO_ENDPOINT, writerName);
+          },
+      });
+    }
     return await handler(event);
   } catch {
     console.error('Fiducia360 isolated pilot membership write failed');

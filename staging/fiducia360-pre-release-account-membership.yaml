@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Private DocumentDB account resolver and analyst invitation writer for the two isolated Fiducia360 pilots.
+Description: Private DocumentDB account resolver, invitation writer, and staff provisioner for isolated Fiducia360 pilots.
 Metadata:
   AWSToolsMetrics:
     AWSAgentToolkit: aws-cloudformation@3
@@ -24,6 +24,14 @@ Parameters:
   AccountClients:
     Type: String
     Description: The isolated Harbor and Cedar account IDs mapped to their reserved claims clients.
+  ProvisioningSlots:
+    Type: String
+    Default: ''
+    Description: Two reserved synthetic account IDs, claims clients, and first-administrator inboxes.
+  StaffProvisionerId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([a-f0-9]{24})?$'
   Bootstrap:
     Type: String
     Default: 'false'
@@ -37,6 +45,9 @@ Parameters:
 
 Conditions:
   SeedFixtures: !Equals [!Ref Bootstrap, 'true']
+  ProvisioningEnabled: !And
+    - !Not [!Equals [!Ref ProvisioningSlots, '']]
+    - !Not [!Equals [!Ref StaffProvisionerId, '']]
 
 Resources:
   ReaderSecret:
@@ -67,6 +78,32 @@ Resources:
       Name: !Sub '${AWS::StackName}/writer'
       GenerateSecretString:
         SecretStringTemplate: '{"username":"fiducia360_pilot_accounts_writer","database":"fiducia360_pilot_accounts"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  ProvisionerSecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: ProvisioningEnabled
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub '${AWS::StackName}/provisioner'
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"fiducia360_pilot_accounts_provisioner","database":"fiducia360_pilot_accounts"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  StaffSecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: ProvisioningEnabled
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub '${AWS::StackName}/calvin-staff'
+      GenerateSecretString:
+        SecretStringTemplate: '{"email":"calvin-provisioner@account-pilot.fiducia360.invalid"}'
         GenerateStringKey: password
         PasswordLength: 48
         ExcludePunctuation: true
@@ -131,6 +168,7 @@ Resources:
           PILOT_MONGO_ENDPOINT: !Ref ClusterEndpoint
           PILOT_MONGO_READER_SECRET: !Ref ReaderSecret
           PILOT_MONGO_ACCOUNT_CLIENTS: !Ref AccountClients
+          PILOT_MONGO_PROVISIONING_SLOTS: !If [ProvisioningEnabled, !Ref ProvisioningSlots, '']
 
   WriterLogs:
     Type: AWS::Logs::LogGroup
@@ -196,6 +234,77 @@ Resources:
           PILOT_MONGO_ENDPOINT: !Ref ClusterEndpoint
           PILOT_MONGO_WRITER_SECRET: !Ref WriterSecret
           PILOT_MONGO_ACCOUNT_CLIENTS: !Ref AccountClients
+          PILOT_MONGO_PROVISIONING_SLOTS: !If [ProvisioningEnabled, !Ref ProvisioningSlots, '']
+          PILOT_MONGO_STAFF_ID: !If [ProvisioningEnabled, !Ref StaffProvisionerId, '']
+
+  ProvisionerLogs:
+    Type: AWS::Logs::LogGroup
+    Condition: ProvisioningEnabled
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-provisioner'
+      RetentionInDays: 14
+
+  ProvisionerRole:
+    Type: AWS::IAM::Role
+    Condition: ProvisioningEnabled
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Principal: { Service: lambda.amazonaws.com }
+      Policies:
+        - PolicyName: ProvisionPilotAccounts
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ProvisionerLogs.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ProvisionerSecret
+              - Effect: Allow
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeSubnets
+                  - ec2:DeleteNetworkInterface
+                  - ec2:AssignPrivateIpAddresses
+                  - ec2:UnassignPrivateIpAddresses
+                Resource: '*'
+              - Effect: Deny
+                Action: [ec2:CreateNetworkInterface, ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+                Resource: '*'
+                Condition:
+                  ArnEquals:
+                    'lambda:SourceFunctionArn': !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-provisioner'
+
+  Provisioner:
+    Type: AWS::Lambda::Function
+    Condition: ProvisioningEnabled
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Creates the reserved synthetic accounts for the designated staff provisioner.
+        must: Use the separate accounts-only database credential and the exact provisioner identity.
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-provisioner'
+      Runtime: nodejs22.x
+      Handler: staging/pilotAccountProvisioner.handler
+      Role: !GetAtt ProvisionerRole.Arn
+      Code: { S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey }
+      Timeout: 15
+      MemorySize: 384
+      VpcConfig:
+        SubnetIds: [!Ref RuntimeSubnet]
+        SecurityGroupIds: [!Ref RuntimeSecurityGroup]
+      Environment:
+        Variables:
+          PILOT_MONGO_ENDPOINT: !Ref ClusterEndpoint
+          PILOT_MONGO_PROVISIONER_SECRET: !Ref ProvisionerSecret
+          PILOT_MONGO_PROVISIONING_SLOTS: !Ref ProvisioningSlots
+          PILOT_MONGO_STAFF_ID: !Ref StaffProvisionerId
 
   SeedLogs:
     Type: AWS::Logs::LogGroup
@@ -223,7 +332,13 @@ Resources:
                 Resource: !GetAtt SeedLogs.Arn
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: [!Ref ReaderSecret, !Ref SwitcherSecret, !Ref WriterSecret, !Ref ClusterAdminSecretArn]
+                Resource:
+                  - !Ref ReaderSecret
+                  - !Ref SwitcherSecret
+                  - !Ref WriterSecret
+                  - !Ref ClusterAdminSecretArn
+                  - !If [ProvisioningEnabled, !Ref ProvisionerSecret, !Ref 'AWS::NoValue']
+                  - !If [ProvisioningEnabled, !Ref StaffSecret, !Ref 'AWS::NoValue']
               - Effect: Allow
                 Action: dynamodb:BatchGetItem
                 Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${FixtureDirectoryName}'
@@ -265,6 +380,10 @@ Resources:
           PILOT_MONGO_ADMIN_SECRET: !Ref ClusterAdminSecretArn
           PILOT_MONGO_SWITCHER_SECRET: !Ref SwitcherSecret
           PILOT_MONGO_WRITER_SECRET: !Ref WriterSecret
+          PILOT_MONGO_PROVISIONER_SECRET: !If [ProvisioningEnabled, !Ref ProvisionerSecret, '']
+          PILOT_MONGO_STAFF_SECRET: !If [ProvisioningEnabled, !Ref StaffSecret, '']
+          PILOT_MONGO_STAFF_ID: !If [ProvisioningEnabled, !Ref StaffProvisionerId, '']
+          PILOT_MONGO_PROVISIONING_SLOTS: !If [ProvisioningEnabled, !Ref ProvisioningSlots, '']
           PILOT_FIXTURE_DIRECTORY: !Ref FixtureDirectoryName
 
 Outputs:
@@ -272,6 +391,12 @@ Outputs:
     Value: !GetAtt Resolver.Arn
   WriterArn:
     Value: !GetAtt Writer.Arn
+  ProvisionerArn:
+    Condition: ProvisioningEnabled
+    Value: !GetAtt Provisioner.Arn
+  StaffSecretArn:
+    Condition: ProvisioningEnabled
+    Value: !Ref StaffSecret
   SwitcherSecretArn:
     Value: !Ref SwitcherSecret
   SeedArn:

@@ -240,27 +240,53 @@ function createAccountWorkspace({ directory, directoryTable, workspaceTable, sen
     });
   }
 
-  async function issueManagedInvitation(accountId, email, actorId) {
+  async function issueManagedInvitation(accountId, email, actorId, role = 'reader') {
     if (!managedMembership.write) return managedAccountChange();
     if (!sendInvitation) return failure(503, 'Invitation email is unavailable.');
-    const reserve = await managedMembership.write({ action: 'reserve', accountId, email, actorId });
+    const scope = { accountId, email, actorId, role };
+    const reserve = await managedMembership.write({ action: 'reserve', ...scope });
     if (reserve.statusCode !== 200) return reserve;
     const { accountName, expiresAt, token } = reserve.body;
     let delivery;
     try {
-      delivery = await sendInvitation({ email, accountId, accountName, token, expiresAt, role: 'reader' });
+      delivery = await sendInvitation({ email, accountId, accountName, token, expiresAt, role });
     } catch {
-      await managedMembership.write({ action: 'failed', accountId, email, actorId, token });
+      await managedMembership.write({ action: 'failed', ...scope, token });
       console.warn('Fiducia360 staging invitation email could not be sent');
       return failure(502, 'The invitation email could not be sent. Check the address and try again.');
     }
     const receipt = await managedMembership.write({
-      action: 'sent', accountId, email, actorId, token, messageId: delivery.messageId,
+      action: 'sent', ...scope, token, messageId: delivery.messageId,
     });
     return receipt.statusCode === 200 ? result(201, receipt.body) : receipt;
   }
 
+  async function onboardManaged(method, input, actorId) {
+    if (method === 'GET') {
+      const reply = await managedMembership.provision({ action: 'list', actorId });
+      if (reply.statusCode !== 200) return reply;
+      const accounts = await Promise.all(reply.body.accounts.map(async account => {
+        const status = await managedMembership.write({ action: 'list', accountId: account.accountId,
+          email: account.email, actorId, role: 'operator' });
+        if (status.statusCode !== 200) throw new Error('Pilot first-administrator invitation lookup failed.');
+        return { ...account, invitation: status.body.records[0] ?? null };
+      }));
+      return result(200, { accounts, availableClients: reply.body.availableClients });
+    }
+    if (method !== 'POST') return failure(405, 'Method unavailable.');
+    if (!sendInvitation) return failure(503, 'Invitation email is unavailable.');
+    const created = await managedMembership.provision({ action: 'create', actorId,
+      name: input?.name, clientId: input?.clientId, email: emailOf(input) });
+    if (![200, 201].includes(created.statusCode)) return created;
+    const { account } = created.body;
+    const invitation = await issueManagedInvitation(account.accountId, account.email, actorId, 'operator');
+    return invitation.statusCode === 201 ? result(created.statusCode, { account, ...invitation.body }) : invitation;
+  }
+
   async function onboard(event, subject) {
+    if (managedMembership?.canProvision?.(subject?.id)) {
+      return onboardManaged(event.requestContext.http.method, inputOf(event), subject.id);
+    }
     if (!onboardingClients.size) return failure(404, 'Customer onboarding is unavailable.');
     if (!canOnboard(subject?.id)) return failure(403, 'Fiducia360 staff access is required.');
     const method = event.requestContext.http.method;

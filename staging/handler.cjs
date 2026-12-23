@@ -19,6 +19,7 @@ const invocation = new LambdaClient();
 const directory = new DynamoDBClient();
 const pilotResolverArn = process.env.PILOT_MONGO_RESOLVER_ARN;
 const pilotWriterArn = process.env.PILOT_MONGO_WRITER_ARN;
+const pilotProvisionerArn = process.env.PILOT_MONGO_PROVISIONER_ARN;
 const stageResolverArn = process.env.STAGING_MONGO_RESOLVER_ARN;
 if (pilotWriterArn && (!pilotResolverArn ||
     !/^arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-writer$/.test(pilotWriterArn))) {
@@ -29,7 +30,13 @@ if (pilotResolverArn && (stageResolverArn || process.env.FIDUCIA360_SESSION_ENVI
   throw new Error('The pilot membership resolver requires the isolated account workspace.');
 }
 const pilotScope = pilotResolverArn ? require('./pilotMongoMembership.cjs') : null;
-const pilotClients = pilotScope ? pilotScope.pilotAccountClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS) : new Map();
+const pilotSlots = pilotScope?.pilotProvisioningSlots(process.env.PILOT_MONGO_PROVISIONING_SLOTS) ?? new Map();
+const pilotStaff = pilotScope?.pilotProvisioningStaff(process.env.PILOT_MONGO_STAFF_ID, pilotSlots);
+if (Boolean(pilotSlots.size) !== Boolean(pilotProvisionerArn) || (pilotProvisionerArn && (!pilotWriterArn ||
+    !/^arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-provisioner$/.test(pilotProvisionerArn)))) {
+  throw new Error('The staff provisioner requires the isolated pilot resolver and writer.');
+}
+const pilotClients = pilotScope?.pilotDirectoryClients(process.env.PILOT_MONGO_ACCOUNT_CLIENTS, pilotSlots) ?? new Map();
 const mongoResolverArn = pilotResolverArn || stageResolverArn;
 async function invokeMembership(arn, payload) {
   const response = await invocation.send(new InvokeCommand({
@@ -39,10 +46,14 @@ async function invokeMembership(arn, payload) {
   return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
 }
 const managedMembership = mongoResolverArn ? {
-  owns: pilotScope?.isPilotAccountEmail ?? require('./mongoAccountMembership.cjs').isMongoFixture,
+  owns: pilotScope?.pilotDirectoryIdentity(pilotSlots) ?? require('./mongoAccountMembership.cjs').isMongoFixture,
   ownsAccount: accountId => pilotClients.has(accountId),
   request: payload => invokeMembership(mongoResolverArn, payload),
   ...(pilotWriterArn ? { write: payload => invokeMembership(pilotWriterArn, payload) } : {}),
+  ...(pilotProvisionerArn ? {
+    canProvision: id => id === pilotStaff,
+    provision: payload => invokeMembership(pilotProvisionerArn, payload),
+  } : {}),
   async listMembers(accountId) {
     if (pilotScope && !this.ownsAccount(accountId)) return [];
     return (await this.request({ action: 'team', accountId })).records;
@@ -67,7 +78,7 @@ if (process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' &&
     onboardingClients.add(id);
   }
 }
-const canOnboard = id => onboardingStaff.has(id);
+const canOnboard = id => onboardingStaff.has(id) || managedMembership?.canProvision?.(id) === true;
 const workspace = process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'mongodb' && process.env.ACCOUNT_WORKSPACE_TABLE
   ? require('./accountWorkspace.cjs').createAccountWorkspace({ directory,
     directoryTable: process.env.SESSION_DIRECTORY_TABLE, workspaceTable: process.env.ACCOUNT_WORKSPACE_TABLE,
@@ -144,8 +155,13 @@ function createSessions() {
   if (source !== 'synthetic' || !process.env.SESSION_DIRECTORY_TABLE) {
     throw new Error('Invalid synthetic portal membership configuration.');
   }
-  const allowedClients = new Set([...fixtureClients, ...onboardingClients]);
-  if ([...pilotClients.values()].some(client => !onboardingClients.has(client))) {
+  const reserved = [...pilotSlots.values()].map(slot => slot.clientId);
+  if (reserved.some(client => onboardingClients.has(client) || fixtureClients.includes(client))) {
+    throw new Error('Staff provisioning clients must be separate from other pre-release claims partitions.');
+  }
+  const mapped = new Set([...onboardingClients, ...reserved]);
+  const allowedClients = new Set([...fixtureClients, ...mapped]);
+  if ([...pilotClients.values()].some(client => !mapped.has(client))) {
     throw new Error('Pilot account grants must use the reserved pre-release claims partitions.');
   }
   async function fixtureUser(email) {

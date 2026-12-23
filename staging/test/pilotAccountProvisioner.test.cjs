@@ -16,6 +16,22 @@ const cedar = {
 };
 const slots = pilotProvisioningSlots(JSON.stringify([harbor, cedar]));
 
+test('the Chrome rehearsal uses distinct fixture accounts, clients, and inboxes', () => {
+  const chromeHarbor = {
+    accountId: 'd'.repeat(24), email: 'harbor-chrome-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io',
+    clientId: 'onboard-harbor-provisioning-chrome1',
+  };
+  const chromeCedar = {
+    accountId: 'e'.repeat(24), email: 'cedar-chrome-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io',
+    clientId: 'onboard-cedar-provisioning-chrome1',
+  };
+  const parse = (...entries) => pilotProvisioningSlots(JSON.stringify([harbor, cedar, ...entries]));
+  assert.deepEqual([...parse(chromeHarbor, chromeCedar).values()], [harbor, cedar, chromeHarbor, chromeCedar]);
+  assert.throws(() => parse(chromeHarbor), /Invalid pilot provisioning slots/);
+  assert.throws(() => parse({ ...chromeHarbor, clientId: harbor.clientId }, chromeCedar), /Invalid pilot provisioning slot/);
+  assert.throws(() => parse(chromeHarbor, { ...chromeCedar, accountId: chromeHarbor.accountId }), /Invalid pilot provisioning slot/);
+});
+
 function accountStore() {
   const rows = new Map();
   return {

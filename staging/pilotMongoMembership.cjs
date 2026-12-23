@@ -31,17 +31,27 @@ function pilotAccountClients(raw) {
 function pilotProvisioningSlots(raw) {
   if (!raw) return new Map();
   const entries = JSON.parse(raw);
-  const pilots = ['harbor', 'cedar'];
-  if (!Array.isArray(entries) || entries.length !== pilots.length) throw new Error('Invalid pilot provisioning slots.');
+  const fixtureEmails = new Map([
+    ['harbor-provisioning-admin', 'harbor'],
+    ['cedar-provisioning-admin', 'cedar'],
+  ]);
+  if (Array.isArray(entries) && entries.length === 4) {
+    fixtureEmails.set('harbor-chrome-provisioning-admin', 'harbor');
+    fixtureEmails.set('cedar-chrome-provisioning-admin', 'cedar');
+  }
+  if (!Array.isArray(entries) || entries.length !== fixtureEmails.size) throw new Error('Invalid pilot provisioning slots.');
   const slots = new Map();
-  for (const pilot of pilots) {
-    const email = pilot + '-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io';
+  const clientIds = new Set();
+  for (const [alias, pilot] of fixtureEmails) {
+    const email = alias + '@pilot-inbox.staging-mail.fiducia360.io';
     const entry = entries.find(slot => slot?.email === email);
     if (!entry || !/^[a-f0-9]{24}$/.test(entry.accountId) || slots.has(entry.accountId) ||
-        !new RegExp('^onboard-' + pilot + '-provisioning-[a-z0-9]{6,20}$').test(entry.clientId)) {
+        !new RegExp('^onboard-' + pilot + '-provisioning-[a-z0-9]{6,20}$').test(entry.clientId) ||
+        clientIds.has(entry.clientId)) {
       throw new Error('Invalid pilot provisioning slot.');
     }
     slots.set(entry.accountId, { accountId: entry.accountId, clientId: entry.clientId, email });
+    clientIds.add(entry.clientId);
   }
   return slots;
 }

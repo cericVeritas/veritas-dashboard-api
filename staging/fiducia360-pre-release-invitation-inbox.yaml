@@ -121,6 +121,8 @@ Resources:
           - !Sub 'cedar-chrome-analyst@${InboxDomain}'
           - !Sub 'harbor-provisioning-admin@${InboxDomain}'
           - !Sub 'cedar-provisioning-admin@${InboxDomain}'
+          - !Sub 'harbor-chrome-provisioning-admin@${InboxDomain}'
+          - !Sub 'cedar-chrome-provisioning-admin@${InboxDomain}'
         Actions:
           - S3Action:
               BucketName: !Ref Inbox

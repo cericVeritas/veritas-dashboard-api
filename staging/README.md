@@ -250,6 +250,10 @@ signup links delivered to the private pre-release inbox on December 23 ET.
 The [MongoDB driver upgrade](#pre-release-mongodb-driver-upgrade) cleared
 the pre-release middleware dependency scan and passed a fresh DocumentDB
 sign-in, emailed signup, and account isolation rehearsal.
+The [frontend dependency update](#pre-release-frontend-dependency-update)
+passed both pnpm audits, all 36 frontend tests, and Chrome staff sign-in
+and onboarding. Price Lookup returned `503` because the isolated middleware
+has no pricing source configured.
 The [release blockers](#release-blockers) include
 customer and mailbox approvals, the production claims-engine registry and
 routing, and verification on the production-configured candidate. Calvin Eric
@@ -918,6 +922,12 @@ the matching code became active. Production was unchanged.
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
+- [ ] **Pre-release Price Lookup.** The authenticated Chrome lookup for CPT
+  `99213` returned HTTP `503`. Configure an approved read-only OpenSearch
+  source for the isolated middleware and repeat the lookup to verify facility
+  and non-facility rates. Repeat the check on the production-configured
+  candidate before enabling Price Lookup for pilot users.
+  [Frontend verification](#pre-release-frontend-dependency-update)
 - [ ] **Audit and decommissioning inputs.** The reviewed 837 workflow submits
   pricing claims with an empty line-audit findings map. The last staging review
   found zero decommissioning feed mappings across ten client configurations.
@@ -953,12 +963,14 @@ the matching code became active. Production was unchanged.
   [security release checks](#security-release-checks) on the
   production-configured candidate and record the evidence before enabling
   customer intake or making production control claims. The pre-release
-  middleware driver finding is resolved. Frontend, Java, and broader legacy
-  API dependency findings, MFA and SSO, an attributable audit trail, and a
-  complete restore rehearsal remain open. Verify the updated driver and lockfile
-  on the production-configured candidate.
+  middleware driver finding and frontend dependency findings are resolved.
+  Java and broader legacy API dependency findings, MFA and SSO, an
+  attributable audit trail, and a complete restore rehearsal remain open.
+  Verify the updated driver and both lockfiles on the production-configured
+  candidate.
   [Pre-release security results](#pre-release-security-check-results) ·
-  [Driver upgrade verification](#pre-release-mongodb-driver-upgrade)
+  [Driver upgrade verification](#pre-release-mongodb-driver-upgrade) ·
+  [Frontend verification](#pre-release-frontend-dependency-update)
 
 ### Security release checks
 
@@ -1009,8 +1021,9 @@ the evidence.
 
 Reviewed December 23, 2026 ET in the isolated `us-east-1` candidate. The
 live Lambda code digests matched these baseline artifacts. The
-[driver upgrade](#pre-release-mongodb-driver-upgrade) records the later
-middleware revision.
+[driver upgrade](#pre-release-mongodb-driver-upgrade) and
+[frontend dependency update](#pre-release-frontend-dependency-update)
+record the later pre-release revisions.
 
 | Component | Evidence |
 | --- | --- |
@@ -1061,14 +1074,16 @@ JWT exposure still requires security-owner sign-off.
 audit flagged `mongodb@6.22.0` at critical severity. The reviewed DocumentDB
 connection uses a fixed host with `mongodb://` and TLS. The
 [driver upgrade](#pre-release-mongodb-driver-upgrade) resolved the finding
-in pre-release. The frontend
-`pnpm audit --prod` reported 5 critical and 85 high advisory counts across
-the lockfile, which includes build tooling. The broader legacy API lockfile
+in pre-release. The baseline frontend `pnpm audit --prod` reported
+5 critical and 85 high advisories, including build-tool dependencies.
+The [frontend dependency update](#pre-release-frontend-dependency-update)
+cleared both frontend audits. The broader legacy API lockfile
 reported 4 critical and 9 high package findings. An OSV check of 61 Maven
 dependencies embedded in the deployed listing JAR returned advisories for
 seven packages, covering Netty, Jackson, and Parsson. Amazon Inspector
 Lambda package and code scanning were disabled in the checked account and
-region. **Open:** resolve or document risk acceptance for the findings,
+region. **Open:** resolve or document risk acceptance for the remaining
+Java and legacy API findings,
 verify runtime and build scope, and provide scanner cadence, patch
 deadlines, exception ownership, and the external penetration-test report.
 [MongoDB driver advisory](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c) ·
@@ -1131,6 +1146,43 @@ the patched artifact and release verification. The
 [remaining release blockers](#release-blockers) include the other dependency
 findings, identity and audit controls, backup and restore evidence, customer
 and mailbox approvals, and claims-engine routing.
+
+#### Pre-release frontend dependency update
+
+Verified December 23, 2026 ET on the isolated `us-east-1` site. Vite
+replaced Create React App for builds, and Vitest replaced its Jest runner.
+The update upgraded React Router and the API client and resolved the
+affected transitive packages. The build used Node.js `22.24.0` and pnpm
+`10.11.0`.
+
+| Evidence | Result |
+| --- | --- |
+| Hosted revision | `fiducia360-pre-release-frontend-dependencies-84796f0a9897` |
+| Site ZIP SHA-256 | `c96a7e66984b51df23ae758a4d67ad42f676ef14d83a673f3453d9254db2c475` |
+| Frontend audits | `pnpm audit` and `pnpm audit --prod` each reported zero vulnerabilities. |
+| Full frontend suite | All 36 tests passed across 9 suites. |
+
+- [x] **Deployment and direct links.** Verified the hosted site revision
+  and matched the deployed JavaScript and CSS to the built assets by digest.
+  The Customer Onboarding, claims submissions, Employer Groups, and signup
+  direct links served the app. A signed-out request to the Customer
+  Onboarding API returned `401`.
+- [x] **Chrome sign-in and live data.** The signed-out Customer Onboarding
+  link opened sign-in. Calvin's pre-release staff login passed through the
+  same-origin API. Customer Onboarding showed `Profile created` for both
+  Harbor Driver Upgrade TPA and Cedar Driver Upgrade TPA.
+  [Hosted Customer Onboarding](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/admin/customer-onboarding)
+- [ ] **Price Lookup.** The signed-in Chrome request for CPT `99213`
+  reached the pricing API and returned `503`. The isolated middleware
+  lacks `PRICING_SEARCH_URL` and `PRICING_SEARCH_SECRET`, which enable its
+  OpenSearch pricing client. Live facility and non-facility rates remain
+  unverified on this candidate.
+
+Production was unchanged. The frontend source is recorded in
+[redesign commit `d0df1cc`](https://github.com/cericVeritas/veritas-dashboard/commit/d0df1cca8cd0a65bab5769c18060287f0bace10e).
+The [release blockers](#release-blockers) cover the
+remaining dependency findings, identity and audit controls, recovery
+evidence, customer and mailbox approvals, and claims-engine routing.
 
 ### Deployment
 

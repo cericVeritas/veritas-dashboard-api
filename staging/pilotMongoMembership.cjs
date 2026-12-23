@@ -31,18 +31,18 @@ function pilotAccountClients(raw) {
 function pilotProvisioningSlots(raw) {
   if (!raw) return new Map();
   const entries = JSON.parse(raw);
-  const fixtureEmails = new Map([
+  const fixtureEmails = [
     ['harbor-provisioning-admin', 'harbor'],
     ['cedar-provisioning-admin', 'cedar'],
-  ]);
-  if (Array.isArray(entries) && entries.length === 4) {
-    fixtureEmails.set('harbor-chrome-provisioning-admin', 'harbor');
-    fixtureEmails.set('cedar-chrome-provisioning-admin', 'cedar');
-  }
-  if (!Array.isArray(entries) || entries.length !== fixtureEmails.size) throw new Error('Invalid pilot provisioning slots.');
+    ['harbor-chrome-provisioning-admin', 'harbor'],
+    ['cedar-chrome-provisioning-admin', 'cedar'],
+    ['harbor-driver-provisioning-admin', 'harbor'],
+    ['cedar-driver-provisioning-admin', 'cedar'],
+  ];
+  if (!Array.isArray(entries) || ![2, 4, 6].includes(entries.length)) throw new Error('Invalid pilot provisioning slots.');
   const slots = new Map();
   const clientIds = new Set();
-  for (const [alias, pilot] of fixtureEmails) {
+  for (const [alias, pilot] of fixtureEmails.slice(0, entries.length)) {
     const email = alias + '@pilot-inbox.staging-mail.fiducia360.io';
     const entry = entries.find(slot => slot?.email === email);
     if (!entry || !/^[a-f0-9]{24}$/.test(entry.accountId) || slots.has(entry.accountId) ||

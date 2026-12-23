@@ -284,6 +284,8 @@ Resources:
                         - !Sub 'cedar-provisioning-admin@${StagingInvitationInboxDomain}'
                         - !Sub 'harbor-chrome-provisioning-admin@${StagingInvitationInboxDomain}'
                         - !Sub 'cedar-chrome-provisioning-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'harbor-driver-provisioning-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-driver-provisioning-admin@${StagingInvitationInboxDomain}'
                     'Null':
                       'ses:Recipients': 'false'
           - !Ref 'AWS::NoValue'

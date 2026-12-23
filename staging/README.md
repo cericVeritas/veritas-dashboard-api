@@ -247,6 +247,9 @@ verified account creation, first-admin signup, and DocumentDB account isolation.
 The [staff provisioning Chrome rehearsal](#harbor-and-cedar-staff-provisioning-in-chrome)
 verified the same onboarding flow with fresh Harbor and Cedar customers and
 signup links delivered to the private pre-release inbox on December 23 ET.
+The [MongoDB driver upgrade](#pre-release-mongodb-driver-upgrade) cleared
+the pre-release middleware dependency scan and passed a fresh DocumentDB
+sign-in, emailed signup, and account isolation rehearsal.
 The [release blockers](#release-blockers) include
 customer and mailbox approvals, the production claims-engine registry and
 routing, and verification on the production-configured candidate. Calvin Eric
@@ -949,10 +952,13 @@ the matching code became active. Production was unchanged.
 - [ ] **Security evidence for the customer pilot.** Complete the
   [security release checks](#security-release-checks) on the
   production-configured candidate and record the evidence before enabling
-  customer intake or making production control claims. The
-  [pre-release security results](#pre-release-security-check-results) leave
-  dependency remediation and verification, MFA and SSO, an attributable audit
-  trail, and a complete restore rehearsal open.
+  customer intake or making production control claims. The pre-release
+  middleware driver finding is resolved. Frontend, Java, and broader legacy
+  API dependency findings, MFA and SSO, an attributable audit trail, and a
+  complete restore rehearsal remain open. Verify the updated driver and lockfile
+  on the production-configured candidate.
+  [Pre-release security results](#pre-release-security-check-results) ·
+  [Driver upgrade verification](#pre-release-mongodb-driver-upgrade)
 
 ### Security release checks
 
@@ -1002,7 +1008,9 @@ the evidence.
 #### Pre-release security check results
 
 Reviewed December 23, 2026 ET in the isolated `us-east-1` candidate. The
-live Lambda code digests matched these artifacts.
+live Lambda code digests matched these baseline artifacts. The
+[driver upgrade](#pre-release-mongodb-driver-upgrade) records the later
+middleware revision.
 
 | Component | Evidence |
 | --- | --- |
@@ -1048,12 +1056,12 @@ Confirm log readers, approved retention, and SIEM delivery. The earlier
 JWT exposure still requires security-owner sign-off.
 [CloudWatch log group fields](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_DescribeLogGroups.html)
 
-**Vulnerability management and change control.** The deployed middleware's
+**Vulnerability management and change control.** The baseline middleware's
 118 dependency entries matched the staging lockfile by version. Its npm
-audit reported one package at critical severity, `mongodb@6.22.0`. The
-published critical advisory concerns SRV URI handling. The reviewed
-DocumentDB connection uses a fixed host with `mongodb://` and TLS. Record the
-applicability decision and verify the patched build. The frontend
+audit flagged `mongodb@6.22.0` at critical severity. The reviewed DocumentDB
+connection uses a fixed host with `mongodb://` and TLS. The
+[driver upgrade](#pre-release-mongodb-driver-upgrade) resolved the finding
+in pre-release. The frontend
 `pnpm audit --prod` reported 5 critical and 85 high advisory counts across
 the lockfile, which includes build tooling. The broader legacy API lockfile
 reported 4 critical and 9 high package findings. An OSV check of 61 Maven
@@ -1089,6 +1097,40 @@ production-configured candidate's full third-party data flow and supporting
 services with the owners before answering customer AI questions.
 
 Production was unchanged. The release blockers above remain open.
+
+#### Pre-release MongoDB driver upgrade
+
+Verified December 23, 2026 ET in the isolated `us-east-1` candidate. The
+middleware upgraded from `mongodb@6.22.0` to `mongodb@7.9.1`. The deployed
+ZIP digest matched the tested artifact on Middleware, Analytics, Resolver,
+Writer, and Provisioner.
+
+| Evidence | Result |
+| --- | --- |
+| Middleware ZIP SHA-256 | `1b2272a4462ccbb2143c5dcb2bd3bcf0f0a2c812202b9dbb7f36536e567daca1` |
+| Runtime dependency scan | `npm --prefix staging audit --omit=dev` reported zero vulnerabilities. The 118 installed packages in the ZIP matched the scanned lockfile by version. |
+| API regression suite | All 75 tests passed. |
+| DocumentDB sign-in | Calvin Eric's dedicated pre-release staff login passed on the upgraded resolver and middleware. |
+
+| Synthetic account | Reserved claims-engine client | First-admin result |
+| --- | --- | --- |
+| Harbor Driver Upgrade TPA | `onboard-harbor-provisioning-mxzdriver` | Email delivered, signup link redeemed, and administrator signed in |
+| Cedar Driver Upgrade TPA | `onboard-cedar-provisioning-mxzdriver` | Email delivered, signup link redeemed, and administrator signed in |
+
+- [x] **Emailed signup.** The private pre-release SES inbox received both
+  first-admin messages. The hosted API accepted both links once and rejected
+  reuse and redemption against the other account.
+- [x] **Account isolation.** Each administrator signed in with only their
+  own membership and accessed their own employer groups, team roster, and
+  submissions list. Requests for the other account's data, account switches
+  into that account, and staff onboarding returned `403`.
+
+The temporary verifier was removed. Claims intake stayed disabled.
+Production was unchanged. The production-configured candidate still needs
+the patched artifact and release verification. The
+[remaining release blockers](#release-blockers) include the other dependency
+findings, identity and audit controls, backup and restore evidence, customer
+and mailbox approvals, and claims-engine routing.
 
 ### Deployment
 

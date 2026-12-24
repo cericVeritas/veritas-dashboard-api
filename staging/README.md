@@ -279,13 +279,14 @@ The [SMTP rotation rehearsal](#pre-release-smtp-rotation-rehearsal) repeated
 delivery and single-use signup with the same SES configuration. The
 [legacy mail hotfix and rollback rehearsal](#pre-release-legacy-mail-hotfix-and-rollback)
 also verified the legacy signup route and confirmed that an outstanding
-invitation could still be redeemed after new invitations were disabled. The
-[production SMTP rotation runbook](production-smtp-rotation.md) is ready
-for approval.
+invitation could still be redeemed after new invitations were disabled.
+The [production SES setup](#production-ses-identity-and-sending-access)
+verified the sender and all six DNS records. The approved reply is posted
+to AWS Support case `179813363300745`.
 The [release blockers](#release-blockers) include
-legacy SMTP credential rotation, customer and mailbox approvals, the
-production claims-engine registry and routing, and verification on the
-production-configured candidate. Calvin Eric
+AWS SES sending approval, legacy SMTP credential rotation, customer and
+mailbox approvals, the production claims-engine registry and routing, and
+verification on the production-configured candidate. Calvin Eric
 approved the [membership model, writer permissions, staff provisioner, and
 tested roles](#approved-production-onboarding-decisions).
 
@@ -926,9 +927,9 @@ the matching code became active. Production was unchanged.
   users. [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
 - [ ] **Production pilot mailbox approval and delivery.** Confirm the four
   work mailboxes, one administrator and one analyst for each TPA. Confirm
-  the production sender, sending region, and HTTPS signup origin. On the
-  production-configured candidate, verify receipt in the approved mailboxes
-  and redeem the links from those messages.
+  the candidate uses the verified production sender in `us-east-1` and the
+  approved HTTPS signup origin. On the production-configured candidate,
+  verify receipt in the approved mailboxes and redeem the emailed links.
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles) ·
   [First-admin Chrome inbox rehearsal](#harbor-and-cedar-staff-provisioning-in-chrome) ·
   [Chrome analyst signup rehearsal](#harbor-and-cedar-chrome-rehearsal)
@@ -951,15 +952,19 @@ the matching code became active. Production was unchanged.
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
-- [ ] **Production SMTP rotation and cutover approval.** Approve the
-  production From and reply addresses, internal smoke mailbox, cutover
-  window, deployment operator, rollback owner, and Microsoft mailbox
-  administrator. Approve production SES sending access, the scoped service
-  role and secret, the mail-only hotfix, and the mail-disabled rollback.
-  Verify the live service revision through approved read-only access and
-  confirm any other mail consumers with the mailbox administrator. The
-  last verified production revision and its rollback bundle still
-  contain the previous credential.
+- [ ] **AWS SES production sending access.** The sender and DNS are verified.
+  The approved reply is posted to case `179813363300745`, which shows
+  **Customer action completed**. Confirm AWS grants production sending in
+  `us-east-1` before the cutover.
+  [SES setup and support evidence](#production-ses-identity-and-sending-access)
+- [ ] **Production SMTP rotation and cutover approval.** Confirm the monitored
+  Reply-To address, internal smoke mailbox, cutover window, deployment
+  operator, rollback owner, and Microsoft mailbox administrator. Approve
+  the scoped service role and secret, the mail-only hotfix, and the
+  mail-disabled rollback. Verify the live service revision through approved
+  read-only access and confirm any other mail consumers with the mailbox
+  administrator. The last verified production revision and its rollback
+  bundle still contain the previous credential.
   [SMTP rotation runbook](production-smtp-rotation.md#decisions-for-approval) ·
   [Verified artifacts and rollback rehearsal](#pre-release-legacy-mail-hotfix-and-rollback)
 - [ ] **Previous SMTP credential disablement.** Once the replacement passes
@@ -1386,10 +1391,10 @@ from Secrets Manager and authenticated to SES through its scoped IAM role.
 
 The [legacy mail hotfix and rollback rehearsal](#pre-release-legacy-mail-hotfix-and-rollback)
 also verified the production application's legacy invitation and signup
-handlers in isolation. The SES account in `us-east-1` remains in the
-sandbox, with only the staging sender and private inbox domains verified.
-Production sender verification, sending access, and credential disablement
-are pending. [Production SMTP rotation runbook](production-smtp-rotation.md)
+handlers in isolation. The production sender was verified after this
+rehearsal. AWS sending approval and credential disablement remain pending.
+[Production SES setup](#production-ses-identity-and-sending-access) ·
+[Production SMTP rotation runbook](production-smtp-rotation.md)
 
 #### Pre-release legacy mail hotfix and rollback
 
@@ -1430,14 +1435,54 @@ revocation of the previous SMTP credential remains a release blocker.
 [Production SMTP rotation runbook](production-smtp-rotation.md) ·
 [Release blockers](#release-blockers)
 
+#### Production SES identity and sending access
+
+Verified December 24, 2026 ET in `us-east-1`. The approved From address
+is `invitations@notify.fiducia360.io`.
+
+- [x] **SES identity.** SES verified `notify.fiducia360.io` for sending.
+  Easy DKIM signing is enabled with an RSA-2048 key, and SES reports
+  `SUCCESS` for DKIM and custom MAIL FROM. The MAIL FROM domain is
+  `bounce.notify.fiducia360.io` with `REJECT_MESSAGE` on MX failure.
+- [x] **Public DNS.** Route 53 change `C03605423HB33P2U7GG8C` reached
+  `INSYNC`. Authoritative DNS and a separate DNS lookup both returned the
+  six approved values below. Each record has a TTL of 300 seconds.
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `umbk5taajcewucc4kdvn76bfvvsaxpyu._domainkey.notify.fiducia360.io.` | CNAME | `umbk5taajcewucc4kdvn76bfvvsaxpyu.dkim.amazonses.com.` |
+| `ut36st2pywrn6secg3aktvu4ywsx6zfp._domainkey.notify.fiducia360.io.` | CNAME | `ut36st2pywrn6secg3aktvu4ywsx6zfp.dkim.amazonses.com.` |
+| `vp2zijboedgpk6qszvqwinvw3kwis7hs._domainkey.notify.fiducia360.io.` | CNAME | `vp2zijboedgpk6qszvqwinvw3kwis7hs.dkim.amazonses.com.` |
+| `bounce.notify.fiducia360.io.` | MX | `10 feedback-smtp.us-east-1.amazonses.com.` |
+| `bounce.notify.fiducia360.io.` | TXT | `v=spf1 include:amazonses.com ~all` |
+| `_dmarc.notify.fiducia360.io.` | TXT | `v=DMARC1; p=reject; adkim=s; aspf=r` |
+
+- [x] **Sending request and support reply.** The transactional access request
+  was submitted, and SES initially reported `DENIED`. AWS Support requested
+  further information before a final decision. The approved reply was posted
+  at 12:42 p.m. ET and verified in the case history. It covers the sender,
+  transactional use case, recipient source, bounce and complaint handling,
+  sample invitation, and the approved estimate of up to 20 invitations per
+  active onboarding day. The case showed **Customer action completed** after
+  posting. [AWS Support case 179813363300745](https://support.console.aws.amazon.com/support/home#/case/?displayId=179813363300745&language=en)
+- [ ] **Sending approval.** Confirm that AWS grants production access and
+  that the region is out of the SES sandbox before enabling production
+  invitation delivery. [SES account dashboard](https://us-east-1.console.aws.amazon.com/ses/home?region=us-east-1#/account)
+- [ ] **SMTP cutover and credential rotation.** Run the production canary
+  after cutover approval. Rotate or revoke the previous credential after
+  the canary passes.
+  The production API and previous SMTP credential remain unchanged.
+  [SMTP rotation runbook](production-smtp-rotation.md#production-cutover-after-approval)
+
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot
   accounts, release owner, and rollback owner.
-- [ ] Before the SMTP cutover, confirm the approved sender and smoke mailbox,
-  verify the scoped role and secret, and confirm the live API baseline and
-  database transaction support. Match the selected artifacts to the
-  rehearsed checksums. [Verified artifacts](#pre-release-legacy-mail-hotfix-and-rollback) ·
+- [ ] Before the SMTP cutover, confirm AWS granted SES production access,
+  verify the approved sender and smoke mailbox, and confirm the scoped role,
+  secret, live API baseline, and database transaction support. Match the
+  selected artifacts to the rehearsed checksums.
+  [Verified artifacts](#pre-release-legacy-mail-hotfix-and-rollback) ·
   [SMTP cutover steps](production-smtp-rotation.md#production-cutover-after-approval)
 - [ ] Record frontend, middleware, and Java SHAs, artifact checksums, deployed
   versions, and configuration versions. Verify authentication and database

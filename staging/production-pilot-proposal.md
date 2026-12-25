@@ -8,7 +8,10 @@ and that production has no onboarded users attached to an account. The
 [first customer pilot onboarding plan](#first-customer-pilot-onboarding-plan)
 starts with two new customer accounts. The
 [production readiness checklist](README.md#production-readiness-checklist)
-tracks the release gates.
+tracks the release gates. Calvin approved the client IDs and SFTP folder
+layout for both customer slots. The customer assignments, registry, SFTP
+endpoints, and 999 preferences are pending.
+[Approved claims routing](#approved-pilot-claims-routing)
 
 ## Production verification on December 20, 2026 ET
 
@@ -95,8 +98,8 @@ onboard the named users, and record each account's claims-engine mapping.
 
 | Proposed pilot slot | Customer TPA and business owner | Production `accounts._id` | Initial memberships and scoped roles | Employer groups | Production claims-engine `clientId` |
 | --- | --- | --- | --- | --- | --- |
-| Customer pilot A | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | Pending registry confirmation and assignment |
-| Customer pilot B | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | Pending registry confirmation and assignment |
+| Customer pilot A | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | `f360-pilot-a` |
+| Customer pilot B | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | `f360-pilot-b` |
 
 ### Approved membership and provisioning
 
@@ -157,20 +160,62 @@ covered lives to include once writes are approved. Where existing claims use
 an 837 subscriber group value for Analytics, confirm how that value maps to
 the employer group before using it for links or filters.
 
-Supply the authoritative production claims-engine registry location and the
-canonical `clientId` for each account. An AWS account and region with a stack
-name or a configuration location is enough to identify the registry. The
-proposed mapping uses one distinct client ID per pilot account, matching the
-tested pre-release structure. Identify every partition if an account requires
-several. For each approved client, confirm its intake protocol and folder,
-archive destination, and outbound destinations for the returned 837, 999
-when expected, and exception report. Claims, files, contracts, submission
-listing, and Analytics must resolve ownership from the same mapping.
-Verify the production assignment and paths before enabling customer routing.
+### Approved pilot claims routing
 
-The Veritas and Adroit sample groups both point to the same local Connexure
-account. The staging and synthetic pre-release client IDs are test
-partitions. Assign production client IDs after selecting the customer accounts.
+Calvin approved the following slot IDs and SFTP folder layout. After customer
+selection and provisioning, bind each new production `veritas.accounts._id`
+to its slot's client ID. Claims, files, contracts, submission listing, and
+Analytics use the same server-side mapping from the active account.
+
+| Configuration | Customer pilot A | Customer pilot B |
+| --- | --- | --- |
+| Approved `clientId` | `f360-pilot-a` | `f360-pilot-b` |
+| Profile key in the production registry | `config/clients/f360-pilot-a.json` | `config/clients/f360-pilot-b.json` |
+| SFTP intake | `/fiducia360/f360-pilot-a/inbox` | `/fiducia360/f360-pilot-b/inbox` |
+| SFTP original archive | `/fiducia360/f360-pilot-a/archive` | `/fiducia360/f360-pilot-b/archive` |
+| SFTP outbound | `/fiducia360/f360-pilot-a/outbound` | `/fiducia360/f360-pilot-b/outbound` |
+| `expect999` | Pending partner confirmation | Pending partner confirmation |
+
+Each pilot uses a scoped transfer connection. After safe staging, the
+engine moves the original to that client's SFTP archive. The client's
+outbound folder receives the returned 837, the exception report when
+generated, and the 999 when the partner expects one.
+
+- [ ] **Customers.** Confirm the customer TPA and business owner for each slot.
+- [ ] **Registry.** Confirm the authoritative production AWS account, region,
+  and claims-engine stack or S3 registry bucket.
+- [ ] **SFTP endpoints.** Confirm each partner's endpoint and Secrets Manager
+  connection reference. Verify that the connection can use the approved
+  intake, archive, and outbound paths.
+- [ ] **999 preferences.** Confirm whether each partner expects a 999 and set
+  `expect999` in its profile.
+
+Rehearse both production-configured routes with synthetic 837s before
+enabling customer processing. Verify the account-to-client mapping,
+original archive, each expected artifact, and access from both accounts.
+[Release blockers](README.md#release-blockers)
+
+### Verified pre-release claims mappings
+
+The deployed middleware mapped the two synthetic onboarding accounts as
+shown below. Each client partition contained seeded archive and outbound
+objects. The active intake rule routed the separate A/B workflow fixtures.
+
+| Synthetic account | Isolated account ID | Deployed pre-release `clientId` |
+| --- | --- | --- |
+| Harbor Benefits TPA | `974f533bcfc362932747819f` | `onboard-harbor-inbox-mxwro0oa` |
+| Cedar Claims TPA | `2e8ada89824b9108180ad08b` | `onboard-cedar-inbox-mxwro0oa` |
+
+For `fiducia-prerelease-a` and `fiducia-prerelease-b`, the read-only check
+confirmed versioned objects in `intake/<clientId>/`, successful workflow
+executions, originals in `archive/<clientId>/`, and each 837, 999, and
+exception report in its assigned S3 outbound prefix.
+[Isolated 837 workflow evidence](README.md#pre-release-837-pricing-reconciliation-and-delivery)
+
+The registry inventory across 17 enabled regions in the connected AWS
+account found one staging and one pre-release claims workflow in `us-east-1`. The checked `veritas-claims-evidium` bucket showed zero
+profiles under `config/clients/`. Customer routing awaits confirmation of
+the production registry and endpoints.
 
 ## Account-aware pre-release configuration
 
@@ -199,10 +244,10 @@ document writes were denied for readers. Cross-account claim and document
 access was denied in both directions. Downloaded documents and 837s matched
 the synthetic files byte for byte, and each dashboard showed its own totals.
 
-The pilot uses seeded claim results. Customer intake and outbound delivery
-are disabled. Invitation email remains a staging test. The production
-account mappings and production deployment remain subject to their separate
-approval.
+That onboarding rehearsal used seeded claim results. The
+[pre-release routing verification](#verified-pre-release-claims-mappings)
+records the separate A/B workflow checks. Live customer routes require
+production confirmation and release approval.
 
 ## Production code reference
 
@@ -326,7 +371,7 @@ customer starts with one TPA administrator and one read-only analyst.
 | Customer accounts | Customer TPA name and business owner for each slot, plus initial employer groups and covered lives or approval to start empty |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
-| Claims engine | Authoritative production registry, distinct canonical customer `clientId` values, and each client's configured intake, archive, and outbound destinations |
+| Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |
 
 Record the decisions in the [account approval tables](#production-account-configuration-for-approval)
 and rehearse the full sequence with synthetic accounts and inboxes on the

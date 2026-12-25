@@ -302,11 +302,12 @@ all six artifacts. The [pre-release 837 audit verification](#pre-release-837-aud
 confirmed internal review by default and line-level HCP `00` only for
 explicitly configured audit denials. The [release blockers](#release-blockers)
 include production audit inputs, AWS SES sending approval, legacy SMTP
-credential rotation, customer and mailbox approvals,
-the production claims-engine registry and routing, and verification on the
-production-configured candidate. Calvin Eric
-approved the [membership model, writer permissions, staff provisioner, and
-tested roles](#approved-production-onboarding-decisions).
+credential rotation, customer and mailbox approvals, and verification on the
+production-configured candidate. Calvin Eric approved the
+[membership model, writer permissions, staff provisioner, and tested roles](#approved-production-onboarding-decisions),
+as well as the pilot client IDs and SFTP folder layout. The production
+registry, SFTP endpoints, and partner 999 preferences still need confirmation.
+[Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
 
 ### Staging evidence
 
@@ -850,6 +851,16 @@ unchanged.
   approved.
 - [x] **Page roles.** Both pilots will use the tested administrator and
   read-only analyst roles without exceptions.
+- [x] **Claims client IDs and SFTP folders.** Pilot A uses `f360-pilot-a` and
+  pilot B uses `f360-pilot-b`. Both have approved, distinct SFTP intake,
+  archive, and outbound paths. [Approved layout](production-pilot-proposal.md#approved-pilot-claims-routing)
+- [x] **Pre-release routing evidence.** Harbor Benefits TPA mapped to
+  `onboard-harbor-inbox-mxwro0oa` and Cedar Claims TPA mapped to
+  `onboard-cedar-inbox-mxwro0oa`, with seeded archives and outputs in both
+  partitions. The separate `fiducia-prerelease-a` and
+  `fiducia-prerelease-b` fixtures verified versioned intake, archiving, and
+  all three outbound artifacts.
+  [Verified mappings](production-pilot-proposal.md#verified-pre-release-claims-mappings)
 
 Implement and verify these decisions on the production-configured candidate
 before activating the pilot.
@@ -927,13 +938,14 @@ the matching code became active. Production was unchanged.
   read-only analyst, and initial employer groups or an empty starting account.
   Confirm a default account for any user assigned to both pilots.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
-- [ ] **Production claims-engine registry and routing.** Confirm the
-  authoritative registry and assign a distinct canonical `clientId`
-  to each approved customer. Confirm the intake protocol and folder,
-  archive destination, and outbound destinations for the returned 837,
-  expected 999, and exception report for each client. Verify those
-  mappings on the production-configured candidate before enabling intake
-  or delivery. [Client mapping approvals](production-pilot-proposal.md#employer-groups-and-claims-engine-clients)
+- [ ] **Production claims-engine registry and routing.** The client IDs and
+  SFTP folder layout are approved. Confirm the authoritative production AWS
+  account, region, and registry. For each approved customer, confirm the
+  SFTP endpoint, Secrets Manager connection reference, and whether the
+  partner expects a 999. Bind each new production account ID to its
+  approved client ID and verify the approved paths on the
+  production-configured candidate before enabling intake or delivery.
+  [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Implement the production invitation and role writer with

@@ -300,10 +300,12 @@ verified that drops on Employer Groups queued in Audit and Reprice for both
 synthetic accounts. HCP reconciled in both returned 837s, and Chrome saved
 all six artifacts. The [pre-release 837 audit verification](#pre-release-837-audit-verification)
 confirmed internal review by default and line-level HCP `00` only for
-explicitly configured audit denials. The [release blockers](#release-blockers)
-include production audit inputs, AWS SES sending approval, legacy SMTP
-credential rotation, customer and mailbox approvals, and verification on the
-production-configured candidate. Calvin Eric approved the
+explicitly configured audit denials. Both approved client IDs passed
+[isolated pre-release SFTP verification](#pre-release-pilot-sftp-verification)
+for intake, original archiving, and delivery of the 837, 999, and exception
+report. The [release blockers](#release-blockers) include production audit
+inputs, AWS SES sending approval, legacy SMTP credential rotation, customer
+and mailbox approvals, and verification on the production-configured candidate. Calvin Eric approved the
 [membership model, writer permissions, staff provisioner, and tested roles](#approved-production-onboarding-decisions),
 as well as the pilot client IDs and SFTP folder layout. The production
 registry, SFTP endpoints, and partner 999 preferences still need confirmation.
@@ -861,6 +863,9 @@ unchanged.
   `fiducia-prerelease-b` fixtures verified versioned intake, archiving, and
   all three outbound artifacts.
   [Verified mappings](production-pilot-proposal.md#verified-pre-release-claims-mappings)
+- [x] **Approved SFTP layout rehearsal.** Both approved slot IDs used their
+  own inbox, archive, and outbound folders in isolated pre-release.
+  [Pilot SFTP results](#pre-release-pilot-sftp-verification)
 
 Implement and verify these decisions on the production-configured candidate
 before activating the pilot.
@@ -938,14 +943,18 @@ the matching code became active. Production was unchanged.
   read-only analyst, and initial employer groups or an empty starting account.
   Confirm a default account for any user assigned to both pilots.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
-- [ ] **Production claims-engine registry and routing.** The client IDs and
-  SFTP folder layout are approved. Confirm the authoritative production AWS
-  account, region, and registry. For each approved customer, confirm the
-  SFTP endpoint, Secrets Manager connection reference, and whether the
-  partner expects a 999. Bind each new production account ID to its
-  approved client ID and verify the approved paths on the
-  production-configured candidate before enabling intake or delivery.
-  [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing)
+- [ ] **Production claims-engine registry and routing.** The approved client
+  IDs and SFTP folder layout passed the isolated pre-release rehearsal.
+  Confirm the authoritative production AWS account, region, and claims-engine
+  stack or S3 registry bucket. For each customer, confirm the SFTP endpoint
+  and Secrets Manager connection reference, including access to the approved
+  inbox, archive, and outbound paths. Confirm whether each partner expects
+  a 999 and set that client's `expect999` accordingly. Bind each new production
+  account ID to its approved client ID and rerun both routes with synthetic
+  837s on the production-configured candidate before enabling customer intake
+  or delivery.
+  [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
+  [Pilot SFTP results](#pre-release-pilot-sftp-verification)
 - [ ] **Production Employer Groups and team data.** Connect group, lives, team
   membership, and role changes to account-scoped production storage and write
   permissions. Implement the production invitation and role writer with
@@ -1032,6 +1041,7 @@ the matching code became active. Production was unchanged.
   report reach the assigned destinations.
   [Chrome 837 smoke test](#pre-release-chrome-employer-groups-837-smoke-test) ·
   [Isolated 837 processing and delivery](#pre-release-837-pricing-reconciliation-and-delivery) ·
+  [Pilot SFTP results](#pre-release-pilot-sftp-verification) ·
   [Legacy flat-file upload evidence](#hosted-chrome-upload-verification)
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
@@ -1669,6 +1679,44 @@ a synthetic NCCI procedure pair and an $80 billed-per-unit threshold.
 
 Deployed Java JAR SHA-256 was
 `67b1cfa869372a508dc021fe43a0f821f3a39c059a65f5f767949b11908b6336`.
+[Release blockers](#release-blockers)
+
+#### Pre-release pilot SFTP verification
+
+On December 25, 2026, both approved client IDs completed an SFTP rehearsal
+in isolated pre-release in `us-east-1`, with a temporary AWS Transfer Family
+endpoint and independent credentials for each pilot. Each pilot used the
+`inbox`, `archive`, and `outbound` folders under its own
+`/fiducia360/<clientId>/` path. Both synthetic client profiles had
+`expect999` enabled for this test.
+[Approved folder layout](production-pilot-proposal.md#approved-pilot-claims-routing)
+
+| Client ID | Synthetic fixture | Submission ID | Reconciled HCP `10` allowed | Reconciled savings |
+| --- | --- | --- | ---: | ---: |
+| `f360-pilot-a` | Professional `F360-SFTP-25163802-A-837P.837` | `7be7210dd27ee0c59c0d7739c3b3e1aa5d7abf5dd50e75cb45dfd4ff312c5c23` | $170.69 | $929.36 |
+| `f360-pilot-b` | Institutional `F360-SFTP-25163802-B-837I.837` | `0c06820b98241ac550f75cdc389d524f9329daed701a6d8f7096774e533d1f7c` | $211.31 | $888.74 |
+
+- [x] **Intake and archive.** The scheduled poll staged both SFTP uploads
+  as versioned S3 objects. Each inbox was clear of files after processing.
+  Each original moved to its client's archive, and its SHA-256 matched
+  the uploaded fixture. Both Step Functions executions succeeded.
+- [x] **Outbound delivery.** Each pilot downloaded its repriced 837, 999,
+  and CSV exception report from its own outbound folder over SFTP. All six
+  downloads matched the published artifacts.
+- [x] **Acknowledgment and holds.** Both 999s confirmed structural acceptance.
+  Each returned 837 contained one priced claim with reconciled HCP totals.
+  Each exception report and the corresponding database record listed the
+  single `NONPOSITIVE_BILLED` claim omitted from that 837.
+- [x] **Versioned storage and cleanup.** The initial SFTP rename required
+  `s3:GetObjectVersion` and `s3:DeleteObjectVersion` on the isolated pilot
+  roles, scoped to their respective test prefixes. Both temporary stacks and
+  local private test keys were removed after verification. Synthetic storage
+  was retained as evidence.
+  [AWS Transfer Family role requirements](https://docs.aws.amazon.com/transfer/latest/userguide/requirements-roles.html)
+
+Production pilot confirmations remain open for customer assignments, the
+authoritative registry, each production SFTP connection and folder access,
+and each partner's 999 preference.
 [Release blockers](#release-blockers)
 
 ### Deployment

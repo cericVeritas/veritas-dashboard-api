@@ -145,6 +145,10 @@ middleware. Its HTTPS endpoint uses the synthetic pilot membership store.
 [Hosted pre-release portal](https://iw7jvp5gk5.execute-api.us-east-1.amazonaws.com/contract) ·
 [Hosting template](fiducia360-pre-release-web.yaml)
 
+The separate account-aware pre-release site enables uploads for its two
+synthetic fixture clients. It stages 837s and legacy flat files in a dedicated
+bucket. See the [hosted Chrome upload verification](#hosted-chrome-upload-verification).
+
 The `fiducia360-pre-release` stack in `us-east-1` completed its initial
 deployment on December 17, 2026. Before pilot setup, health returned HTTP `200`,
 sign-in returned HTTP `503`, and the verifier reported `PENDING_CONFIGURATION`.
@@ -283,7 +287,9 @@ invitation could still be redeemed after new invitations were disabled.
 The [production SES setup](#production-ses-identity-and-sending-access)
 verified the sender and all six DNS records. The approved reply is posted
 to AWS Support case `179813363300745`.
-The [release blockers](#release-blockers) include
+The [hosted Chrome upload verification](#hosted-chrome-upload-verification)
+confirmed account-scoped 837 intake and legacy flat-file uploads for the two
+synthetic fixture accounts. The [release blockers](#release-blockers) include
 AWS SES sending approval, legacy SMTP credential rotation, customer and
 mailbox approvals, the production claims-engine registry and routing, and
 verification on the production-configured candidate. Calvin Eric
@@ -986,14 +992,14 @@ the matching code became active. Production was unchanged.
   partial service-date overlap outcomes before enabling those rules for
   customer claims. [837 intake conversion](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/WorkflowStages.java#L138) ·
   [Pricing claim defaults](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/x12/Claim837.java#L81)
-- [ ] **837 upload routing.** Some redesigned pages, including Employer Groups,
-  still mount the legacy drag-and-drop handler for users with upload access and
-  can send files to `/api/file/upload`. Route 837s
-  through the claims workspace and verify the existing client-specific CSV and
-  flat-file paths. The hosted pilot has intake and outbound delivery disabled.
-  Repeat end-to-end upload and delivery checks on the production-configured
-  candidate. [Frontend drop handler](https://github.com/cericVeritas/veritas-dashboard/blob/da9576853dcb3bb86b95f70c906040d33932a0d2/src/App.js#L122) ·
-  [Legacy upload endpoint](https://github.com/cericVeritas/veritas-dashboard/blob/da9576853dcb3bb86b95f70c906040d33932a0d2/src/hooks/useData.js#L393)
+- [ ] **Upload routing, processing, and delivery on the production-configured
+  candidate.** Hosted pre-release verified 837 staging for Synthetic TPA A
+  and legacy flat-file staging for Synthetic TPA B. Repeat the upload checks
+  with the approved client mappings, including read-only and cross-account
+  API denials and each client's CSV and custom flat-file formats. Verify
+  end-to-end Professional and Institutional pricing, archiving, and routing
+  for the returned 837, expected 999, and exception report.
+  [Hosted Chrome upload verification](#hosted-chrome-upload-verification)
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
@@ -1113,8 +1119,11 @@ traffic through private security-group rules. S3 object metadata confirmed
 encryption for one seeded 837 and one linked document under each of the
 Harbor and Cedar client prefixes. **Open:** verify the approved production
 client registry and each client's intake, archive, and delivery destinations.
-Intake and outbound delivery are disabled for this candidate. Live
-delivery of the 837, 999, and exception report remains unverified on it.
+At the time of this review, intake and outbound delivery were disabled.
+The later [hosted Chrome upload verification](#hosted-chrome-upload-verification)
+confirmed staging into a private, versioned bucket for the two synthetic
+fixture accounts. End-to-end pricing and artifact delivery remain unverified
+on the production-configured candidate.
 
 **Audit logging and monitoring.** The gateway log sample contained request
 ID, route, and status fields. Six Lambda groups retain logs for 14 days and
@@ -1474,6 +1483,46 @@ is `invitations@notify.fiducia360.io`.
   The production API and previous SMTP credential remain unchanged.
   [SMTP rotation runbook](production-smtp-rotation.md#production-cutover-after-approval)
 
+#### Hosted Chrome upload verification
+
+Verified December 24, 2026 ET in `us-east-1` on the isolated
+`fiducia360-pre-release-accounts` middleware and account-aware frontend.
+Chrome simulated file drops on Employer Groups. The deployed frontend
+sent both uploads to the hosted API. The served frontend revision was
+`fiducia360-pre-release-upload-routing-104636d8f816`, and the middleware
+ZIP matched SHA-256
+`a747af74797ca6b9d27d1d4f25c8aea509a79208a5b9338f79aa5fce3c6e2d20`.
+
+- [x] **837 intake for Synthetic TPA A.** The Professional 837 queued in
+  Audit and Reprice under the active account. After confirmation, the API
+  accepted the upload and Chrome showed **Uploaded · awaiting intake**.
+  The browser submission ID
+  `e1a16358511c429569ecc9eeef3aa96bd84c2c66060ead4e0899a30481e591d3`
+  matched the ID derived from the versioned S3 object.
+- [x] **Legacy flat-file upload for Synthetic TPA B.** Switching accounts
+  cleared the previous account's upload detail. The custom text file sent
+  from Employer Groups reached `/api/file/upload` and was stored under B.
+- [x] **Storage and cleanup.** The two objects were stored in their expected
+  client partitions. S3 recorded a version for each object, and both
+  SHA-256 checksums matched the submitted files. The bucket is private and
+  has no processing or delivery triggers. The temporary smoke page was
+  removed and the test operator was revoked. Both upload paths remain
+  available to the two synthetic fixture clients, with general intake
+  disabled.
+- [x] **Regressions.** All 37 frontend tests passed for the routing fix.
+  All 45 middleware tests passed for synthetic intake, including the
+  fixture client's operator permission and preservation of flat-file bytes.
+
+| Fixture | Client partition and S3 prefix | Bytes |
+| --- | --- | ---: |
+| `F360-Synthetic-Upload-20261225003529.837` | `intake/fiducia-prerelease-a/` | 578 |
+| `F360-Custom-Flat-20261225003529.txt` | `legacy-flat-files/fiducia-prerelease-b/` | 30 |
+
+The production-configured upload, processing, and delivery checks are
+still open. Production was unchanged.
+[Hosted Audit and Reprice](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/claims/submissions) ·
+[Release blockers](#release-blockers)
+
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot
@@ -1516,9 +1565,12 @@ is `invitations@notify.fiducia360.io`.
 - [ ] Run synthetic Professional and Institutional 837s. Check pricing-source
   selection, fallback, contract precedence, audit and decommissioning outcomes,
   HCP reconciliation, existing HCP passthrough, 999 validation, and claim holds.
-- [ ] Exercise browser, SFTP, and Dropbox intake. Check archiving, every artifact
-  destination, retries, and exclusion of held claims from the returned 837.
-  Compare latency, memory, throttling, and queue age with the agreed thresholds.
+- [ ] On the production-configured candidate, verify account-scoped browser
+  routing for 837s and the approved CSV and custom flat-file formats. Exercise
+  SFTP and Dropbox intake. Check archiving, every artifact destination, retries,
+  and exclusion of held claims from the returned 837. Compare latency, memory,
+  throttling, and queue age with the agreed thresholds.
+  [Hosted synthetic upload evidence](#hosted-chrome-upload-verification)
 
 ### Rollback
 

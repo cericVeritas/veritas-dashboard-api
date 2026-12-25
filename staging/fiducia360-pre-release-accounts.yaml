@@ -5,7 +5,7 @@ Metadata:
     AWSAgentToolkit: aws-cloudformation@3
   com.aws.cloudformation.Context:
     why: Exercise account-scoped authorization before onboarding production users.
-    must: Keep all membership, contract, and artifact data isolated and leave claim intake disconnected.
+    must: Keep membership and data isolated. Stage fixture uploads in a dedicated bucket with no processing or delivery triggers.
 Parameters:
   ArtifactBucketName:
     Type: String
@@ -13,6 +13,11 @@ Parameters:
   MiddlewareCodeKey:
     Type: String
     AllowedPattern: '^account-pilot-releases/[0-9a-f]{64}/middleware\.zip$'
+  SyntheticUploadMiddlewareCodeKey:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(account-pilot-releases/[0-9a-f]{64}/middleware\.zip)?$'
+    Description: Optional middleware artifact that enables isolated intake for synthetic fixture clients.
   ListingCodeKey:
     Type: String
     AllowedPattern: '^releases/[0-9a-f]{64}/submissions-list\.jar$'
@@ -97,6 +102,7 @@ Rules:
         AssertDescription: Provide the pricing endpoint and read-only secret together, or leave both empty.
 
 Conditions:
+  SyntheticUploadsEnabled: !Not [!Equals [!Ref SyntheticUploadMiddlewareCodeKey, '']]
   StagingInvitationMailSecretEnabled: !Not [!Equals [!Ref StagingInvitationMailSecretArn, '']]
   PricingSearchEnabled: !Not [!Equals [!Ref PricingSearchUrl, '']]
   PilotMembershipEnabled: !Not [!Equals [!Ref PilotMembershipResolverArn, '']]
@@ -209,6 +215,43 @@ Resources:
             Principal: '*'
             Action: 's3:*'
             Resource: [!GetAtt Files.Arn, !Sub '${Files.Arn}/*']
+            Condition:
+              Bool: { 'aws:SecureTransport': false }
+
+  SyntheticUploads:
+    Type: AWS::S3::Bucket
+    Condition: SyntheticUploadsEnabled
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Retain browser upload receipts for synthetic 837s and legacy flat files.
+        must: Keep this bucket private and free of processing and outbound delivery triggers.
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  SyntheticUploadsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: SyntheticUploadsEnabled
+    Properties:
+      Bucket: !Ref SyntheticUploads
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt SyntheticUploads.Arn, !Sub '${SyntheticUploads.Arn}/*']
             Condition:
               Bool: { 'aws:SecureTransport': false }
 
@@ -384,6 +427,16 @@ Resources:
               - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject]
                 Resource: !Sub '${Files.Arn}/portal-documents/*'
+              - !If
+                - SyntheticUploadsEnabled
+                - Effect: Allow
+                  Action: [s3:GetObject, s3:PutObject]
+                  Resource:
+                    - !Sub ['${Bucket}/intake/${Client}/*', { Bucket: !GetAtt SyntheticUploads.Arn, Client: !FindInMap [FixtureClients, Accounts, A] }]
+                    - !Sub ['${Bucket}/intake/${Client}/*', { Bucket: !GetAtt SyntheticUploads.Arn, Client: !FindInMap [FixtureClients, Accounts, B] }]
+                    - !Sub ['${Bucket}/legacy-flat-files/${Client}/*', { Bucket: !GetAtt SyntheticUploads.Arn, Client: !FindInMap [FixtureClients, Accounts, A] }]
+                    - !Sub ['${Bucket}/legacy-flat-files/${Client}/*', { Bucket: !GetAtt SyntheticUploads.Arn, Client: !FindInMap [FixtureClients, Accounts, B] }]
+                - !Ref 'AWS::NoValue'
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt Files.Arn
@@ -459,7 +512,7 @@ Resources:
       Role: !GetAtt MiddlewareRole.Arn
       Code:
         S3Bucket: !Ref ArtifactBucketName
-        S3Key: !Ref MiddlewareCodeKey
+        S3Key: !If [SyntheticUploadsEnabled, !Ref SyntheticUploadMiddlewareCodeKey, !Ref MiddlewareCodeKey]
       Timeout: 28
       MemorySize: 512
       Environment:
@@ -467,6 +520,7 @@ Resources:
           FIDUCIA360_MEMBERSHIP_SOURCE: synthetic
           FIDUCIA360_SESSION_ENVIRONMENT: pre-release
           CLAIMS_INTAKE_DISABLED: 'true'
+          SYNTHETIC_UPLOAD_BUCKET: !If [SyntheticUploadsEnabled, !Ref SyntheticUploads, '']
           SESSION_SIGNING_SECRET: !Ref SigningKey
           PRICING_SEARCH_URL: !Ref PricingSearchUrl
           PRICING_SEARCH_SECRET: !Ref PricingSearchSecretArn
@@ -552,6 +606,9 @@ Outputs:
     Value: !Ref Workspace
   TransactionsName:
     Value: !Ref Transactions
+  SyntheticUploadsBucketName:
+    Condition: SyntheticUploadsEnabled
+    Value: !Ref SyntheticUploads
   ClaimsBucketName:
     Value: !Ref Files
   AdminASecret:

@@ -11,7 +11,7 @@ const email = 'operator-a@example.invalid';
 const password = randomBytes(20).toString('hex');
 const passwordHash = bcrypt.hashSync(password, 4);
 
-function fixture(getSigningKey, enableAccounts = false, claimIntakeEnabled = true) {
+function fixture(getSigningKey, enableAccounts = false, claimIntakeEnabled = true, syntheticUploadClients = new Set()) {
   const key = randomBytes(32);
   const membership = { active: true, organizationId: orgA, organizationName: 'Org A', role: 'operator', clientId: 'fixture-a' };
   const record = {
@@ -22,7 +22,7 @@ function fixture(getSigningKey, enableAccounts = false, claimIntakeEnabled = tru
     getSigningKey: getSigningKey ?? (async () => key),
     getUser: async address => address === email ? record : null,
     allowedClients: new Set(['fixture-a', 'fixture-b']),
-    enableAccounts, claimIntakeEnabled,
+    enableAccounts, claimIntakeEnabled, syntheticUploadClients,
   });
   const request = async (path, body, token) => {
     const response = await sessions.handle({
@@ -66,6 +66,20 @@ test('the isolated pilot disables intake while retaining account administration'
   assert.equal(user.permissions.manageAccount, true);
   assert.equal(user.permissions.submitClaims, false);
   assert.equal((await authenticate('Bearer ' + token)).user.permissions.submitClaims, false);
+});
+
+test('isolated intake permission follows the selected fixture client and operator grant', async () => {
+  const { record, request, authenticate } = fixture(undefined, true, false, new Set(['fixture-a']));
+  const secondary = { active: true, organizationId: orgB, organizationName: 'Org B', role: 'operator', clientId: 'fixture-b' };
+  record.memberships.push(secondary);
+  const login = await request('/api/login', { email, password });
+  assert.equal(login.status, 200);
+  assert.equal(login.data.user.permissions.submitClaims, true);
+  const switched = await request('/api/session/account', { accountId: orgB }, login.data.token);
+  assert.equal(switched.status, 200);
+  assert.equal(switched.data.user.permissions.submitClaims, false);
+  record.memberships[0].role = 'reader';
+  assert.equal((await authenticate('Bearer ' + login.data.token)).user.permissions.submitClaims, false);
 });
 
 test('account workspace keeps assigned page roles and the default Contract Portal grant for an unscoped session', async () => {

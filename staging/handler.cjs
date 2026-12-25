@@ -11,6 +11,7 @@ const { dynamoContracts } = require('./dynamoContracts.cjs');
 const { InvalidContract } = require('./contractRegistry.cjs');
 const { claimsIntake } = require('./claimsIntake.cjs');
 const { claimsStorage } = require('./claimsStorage.cjs');
+const { legacyFlatFileUpload } = require('./legacyFlatFileUpload.cjs');
 const { createExpressSessions, verifySessionLogin } = require('./expressSessions.cjs');
 const { CLIENT_ID, organizationClientMap, syntheticSessionUser } = require('./membership.cjs');
 const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs');
@@ -62,6 +63,18 @@ const managedMembership = mongoResolverArn ? {
 } : null;
 const storage = claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE);
 const fixtureClients = [process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean);
+const syntheticUploadBucket = process.env.SYNTHETIC_UPLOAD_BUCKET;
+if (syntheticUploadBucket && (process.env.FIDUCIA360_SESSION_ENVIRONMENT !== 'pre-release'
+    || process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'synthetic'
+    || process.env.CLAIMS_INTAKE_DISABLED !== 'true'
+    || fixtureClients.join(',') !== 'fiducia-prerelease-a,fiducia-prerelease-b'
+    || syntheticUploadBucket === process.env.CLAIMS_BUCKET)) {
+  throw new Error('Synthetic uploads require isolated pre-release fixture clients and storage.');
+}
+const syntheticUploadClients = new Set(syntheticUploadBucket ? fixtureClients : []);
+const syntheticStorage = syntheticUploadBucket ? claimsStorage(syntheticUploadBucket, process.env.TRANSACTION_TABLE) : null;
+const syntheticIntake = syntheticStorage ? claimsIntake(syntheticStorage) : null;
+const syntheticFlatFiles = syntheticStorage ? legacyFlatFileUpload(syntheticStorage) : null;
 const onboardingStaff = new Set();
 const onboardingClients = new Set();
 if (process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' &&
@@ -186,7 +199,7 @@ function createSessions() {
     return { ...record, memberships: record.memberships.filter(member => !pilotClients.has(member.organizationId)) };
   }
   return createExpressSessions({
-    getSigningKey, allowedClients, enableAccounts: Boolean(workspace), claimIntakeEnabled, canOnboard,
+    getSigningKey, allowedClients, enableAccounts: Boolean(workspace), claimIntakeEnabled, syntheticUploadClients, canOnboard,
     ...(process.env.FIDUCIA360_SESSION_ENVIRONMENT === 'pre-release' ? {
       session: { issuer: 'fiducia360-pre-release', audience: 'fiducia360-pre-release-api' },
     } : {}),
@@ -235,6 +248,11 @@ exports.handler = async (event, context) => {
     const hasFeature = (...roles) => featureAccess(subject.user.roles, ...roles);
     const forbidden = () => send(403, { error: 'Your roles or organization membership do not allow this action.' });
 
+    if (path === '/api/file/upload' && method === 'POST' && syntheticFlatFiles) {
+      if (!syntheticUploadClients.has(subject.clientId) || !subject.user.permissions.submitClaims) return forbidden();
+      const { statusCode, body } = await syntheticFlatFiles(subject.clientId, event);
+      return send(statusCode, body);
+    }
     if (path === '/api/account/all' && method === 'GET') return send(200, subject.user.accounts ?? []);
     if (workspace && (path === '/api/customer-onboarding' || path?.startsWith('/api/accounts/'))) {
       const response = await workspace.handle(event, subject);
@@ -339,11 +357,13 @@ exports.handler = async (event, context) => {
     }
     if (match) {
       if (!hasFeature(FEATURE_ROLES.auditAndReprice)) return forbidden();
-      if (method === 'POST' && !claimIntakeEnabled) return forbidden();
+      const syntheticUpload = method === 'POST' && syntheticUploadClients.has(subject.clientId);
+      if (method === 'POST' && !claimIntakeEnabled && !syntheticUpload) return forbidden();
       if (method === 'POST' && !subject.canWrite) {
         return send(403, { error: 'Your organization membership does not allow claim submissions.' });
       }
-      const { statusCode, body } = await intake(subject, match[1], method, match[2], match[3], event);
+      const handleIntake = syntheticUpload ? syntheticIntake : intake;
+      const { statusCode, body } = await handleIntake(subject, match[1], method, match[2], match[3], event);
       return send(statusCode, body);
     }
     return send(404, { error: 'Endpoint unavailable in the staging preview.' });

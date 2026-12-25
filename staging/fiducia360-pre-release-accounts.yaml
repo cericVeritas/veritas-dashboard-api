@@ -5,7 +5,7 @@ Metadata:
     AWSAgentToolkit: aws-cloudformation@3
   com.aws.cloudformation.Context:
     why: Exercise account-scoped authorization before onboarding production users.
-    must: Keep membership and data isolated. Stage fixture uploads in a dedicated bucket with no processing or delivery triggers.
+    must: Keep membership and data isolated. Stage fixture uploads in a dedicated bucket and restrict workflow routing to synthetic clients.
 Parameters:
   ArtifactBucketName:
     Type: String
@@ -13,6 +13,11 @@ Parameters:
   MiddlewareCodeKey:
     Type: String
     AllowedPattern: '^account-pilot-releases/[0-9a-f]{64}/middleware\.zip$'
+  SyntheticWorkflowEventsEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Publish synthetic upload bucket events for the isolated claims workflow.
   SyntheticUploadMiddlewareCodeKey:
     Type: String
     Default: ''
@@ -103,6 +108,7 @@ Rules:
 
 Conditions:
   SyntheticUploadsEnabled: !Not [!Equals [!Ref SyntheticUploadMiddlewareCodeKey, '']]
+  PublishSyntheticUploadEvents: !Equals [!Ref SyntheticWorkflowEventsEnabled, 'true']
   StagingInvitationMailSecretEnabled: !Not [!Equals [!Ref StagingInvitationMailSecretArn, '']]
   PricingSearchEnabled: !Not [!Equals [!Ref PricingSearchUrl, '']]
   PilotMembershipEnabled: !Not [!Equals [!Ref PilotMembershipResolverArn, '']]
@@ -226,12 +232,16 @@ Resources:
     Metadata:
       com.aws.cloudformation.Context:
         why: Retain browser upload receipts for synthetic 837s and legacy flat files.
-        must: Keep this bucket private and free of processing and outbound delivery triggers.
+        must: Keep this bucket private. The isolated workflow accepts only the synthetic 837 prefixes.
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
       VersioningConfiguration: { Status: Enabled }
+      NotificationConfiguration: !If
+        - PublishSyntheticUploadEvents
+        - EventBridgeConfiguration: { EventBridgeEnabled: true }
+        - !Ref AWS::NoValue
       OwnershipControls:
         Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
       PublicAccessBlockConfiguration:

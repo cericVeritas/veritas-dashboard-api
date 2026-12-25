@@ -147,7 +147,10 @@ middleware. Its HTTPS endpoint uses the synthetic pilot membership store.
 
 The separate account-aware pre-release site enables uploads for its two
 synthetic fixture clients. It stages 837s and legacy flat files in a dedicated
-bucket. See the [hosted Chrome upload verification](#hosted-chrome-upload-verification).
+bucket. EventBridge routes versioned 837 uploads under those clients' intake
+prefixes to the isolated claims engine. The legacy flat-file path continues to
+stage files separately. [Hosted Chrome upload evidence](#hosted-chrome-upload-verification) ·
+[Claims processing and delivery evidence](#pre-release-837-pricing-reconciliation-and-delivery)
 
 The `fiducia360-pre-release` stack in `us-east-1` completed its initial
 deployment on December 17, 2026. Before pilot setup, health returned HTTP `200`,
@@ -289,10 +292,13 @@ verified the sender and all six DNS records. The approved reply is posted
 to AWS Support case `179813363300745`.
 The [hosted Chrome upload verification](#hosted-chrome-upload-verification)
 confirmed account-scoped 837 intake and legacy flat-file uploads for the two
-synthetic fixture accounts. The [release blockers](#release-blockers) include
-AWS SES sending approval, legacy SMTP credential rotation, customer and
-mailbox approvals, the production claims-engine registry and routing, and
-verification on the production-configured candidate. Calvin Eric
+synthetic fixture accounts. The [isolated 837 smoke test](#pre-release-837-pricing-reconciliation-and-delivery)
+verified Professional and Institutional pricing against live OpenSearch, HCP
+reconciliation, archiving, and all three account-scoped downloads for each
+submission. The [release blockers](#release-blockers) include AWS SES sending
+approval, legacy SMTP credential rotation, customer and mailbox approvals,
+the production claims-engine registry and routing, and verification on the
+production-configured candidate. Calvin Eric
 approved the [membership model, writer permissions, staff provisioner, and
 tested roles](#approved-production-onboarding-decisions).
 
@@ -993,13 +999,16 @@ the matching code became active. Production was unchanged.
   customer claims. [837 intake conversion](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/WorkflowStages.java#L138) ·
   [Pricing claim defaults](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/x12/Claim837.java#L81)
 - [ ] **Upload routing, processing, and delivery on the production-configured
-  candidate.** Hosted pre-release verified 837 staging for Synthetic TPA A
-  and legacy flat-file staging for Synthetic TPA B. Repeat the upload checks
-  with the approved client mappings, including read-only and cross-account
-  API denials and each client's CSV and custom flat-file formats. Verify
-  end-to-end Professional and Institutional pricing, archiving, and routing
-  for the returned 837, expected 999, and exception report.
-  [Hosted Chrome upload verification](#hosted-chrome-upload-verification)
+  candidate.** Isolated pre-release passed hosted upload, Professional and
+  Institutional pricing, HCP reconciliation, archiving, and all three
+  downloads for the synthetic clients. Repeat the checks on the
+  production-configured candidate with the approved client mappings and
+  configured intake, archive, and outbound destinations. Exercise the
+  configured SFTP and Dropbox routes, read-only and cross-account API denials,
+  and each client's CSV and custom flat-file formats. Verify the returned
+  837, expected 999, and exception report at the assigned destinations.
+  [Hosted Chrome upload verification](#hosted-chrome-upload-verification) ·
+  [Isolated 837 processing and delivery](#pre-release-837-pricing-reconciliation-and-delivery)
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
@@ -1013,10 +1022,12 @@ the matching code became active. Production was unchanged.
   the rollout and rollback.
   Retrieve and verify the production rollback bundle, record the deployed
   transaction stack and configuration, and rehearse restoring the full
-  release in staging. Record the patched Java listing artifact and its
-  source provenance in the candidate
-  manifest. [Candidate build evidence](#pilot-candidate-review) ·
-  [Java package verification](#pre-release-java-submissions-list-dependency-update)
+  release in staging. Record the source revisions and checksums for the
+  patched Java listing package, claims engine, and workflow definition in
+  the candidate manifest.
+  [Candidate build evidence](#pilot-candidate-review) ·
+  [Java package verification](#pre-release-java-submissions-list-dependency-update) ·
+  [Isolated claims workflow verification](#pre-release-837-pricing-reconciliation-and-delivery)
 
 - [ ] **Security evidence for the customer pilot.** Complete the
   [security release checks](#security-release-checks) on the
@@ -1504,11 +1515,10 @@ ZIP matched SHA-256
   from Employer Groups reached `/api/file/upload` and was stored under B.
 - [x] **Storage and cleanup.** The two objects were stored in their expected
   client partitions. S3 recorded a version for each object, and both
-  SHA-256 checksums matched the submitted files. The bucket is private and
-  has no processing or delivery triggers. The temporary smoke page was
-  removed and the test operator was revoked. Both upload paths remain
-  available to the two synthetic fixture clients, with general intake
-  disabled.
+  SHA-256 checksums matched the submitted files. Both uploads used the private
+  synthetic bucket. The temporary smoke page was removed and the test operator
+  was revoked. Later, the [isolated claims engine](#pre-release-837-pricing-reconciliation-and-delivery)
+  began processing new 837s from the two fixture clients.
 - [x] **Regressions.** All 37 frontend tests passed for the routing fix.
   All 45 middleware tests passed for synthetic intake, including the
   fixture client's operator permission and preservation of flat-file bytes.
@@ -1522,6 +1532,56 @@ The production-configured upload, processing, and delivery checks are
 still open. Production was unchanged.
 [Hosted Audit and Reprice](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/claims/submissions) ·
 [Release blockers](#release-blockers)
+
+#### Pre-release 837 pricing, reconciliation, and delivery
+
+Verified December 24, 2026 ET (December 25 UTC) in `us-east-1` on the hosted
+account-aware pre-release API and the dedicated
+`fiducia360-pre-release-claims-engine` Step Functions workflow. Synthetic
+TPAs A and B signed in to their own accounts and each submitted a fresh 837.
+The workflow used the approved read-only OpenSearch source and fixture
+configuration without contract overrides.
+
+| Fixture | Client | Matched code and source | Matched allowed | Unmatched allowed | Claim allowed | Claim savings |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Professional 837 | `fiducia-prerelease-a` | CPT `99213`, CMS fee schedule | $140.67 | $30.02 | $170.69 | $929.36 |
+| Institutional 837 | `fiducia-prerelease-b` | HCPCS `G0463`, OPPS | $181.29 | $30.02 | $211.31 | $888.74 |
+
+- [x] **Intake and archiving.** Each versioned S3 upload started a workflow
+  execution. The workflow results carried the same submission IDs returned
+  by the API. The archived originals matched their submitted SHA-256 hashes.
+  Routing
+  checks excluded the legacy flat-file prefix, unmapped clients, unrelated
+  buckets, and uploads without a version.
+- [x] **Pricing and HCP reconciliation.** Each priced claim was billed
+  $1,100.05. The unmatched `Z9999` line was billed $100.05 in each fixture.
+  The 70% fallback discount produced $30.02 allowed after half-up rounding
+  and $70.03 savings. For both claims, the two line-level HCP 10 amounts and
+  savings summed exactly to the claim-level HCP 10 amounts and savings.
+- [x] **999 validation and claim holds.** Both 999s reported structural
+  acceptance with `IK5*A` and `AK9*A*1*1*1`. Each file had one zero-billed
+  claim. The engine recorded it in DynamoDB as `NONPOSITIVE_BILLED`,
+  included its reference and reason in the exception report, and excluded
+  it from the returned 837. Both submissions completed as `WITH_EXCEPTIONS`.
+- [x] **Delivery and account isolation.** The assigned client downloaded
+  its repriced 837, 999, and CSV exception report through the hosted API.
+  All six downloads matched the files published under the client-specific
+  `837/`, `999/`, and `exceptions/` outbound prefixes byte for byte.
+  Requests for the other account's submission and all three files returned
+  HTTP `404` through the signed-in account's route.
+- [x] **Regression tests.** All 115 Java claims-engine tests passed.
+
+| Fixture file | Hosted submission ID |
+| --- | --- |
+| `F360-PRE-60808900-837P.837` | `4b22d144ef1c0f808f3bf0ab01849abd3b7c937b1a5b0f1397137e85ec57511d` |
+| `F360-PRE-60808900-837I.837` | `0123e079ade32b2a10fd08af582e2f16c344330c1688895d3404a1b62b9d988f` |
+
+The deployed Java JAR SHA-256 was
+`52b7986873f65e1b70e4694b11e847a71a56feb96b49086e5dc17e3e2004b6fa`.
+The workflow definition SHA-256 was
+`823c84c6e54eaa9b6fc3ecce530b7ad5fb2adca3af5cd50d8b81cb9c8456f1e7`.
+Customer-specific intake and delivery, audit inputs, and decommissioning
+remain open on the [release blockers](#release-blockers) list.
 
 ### Deployment
 
@@ -1570,7 +1630,8 @@ still open. Production was unchanged.
   SFTP and Dropbox intake. Check archiving, every artifact destination, retries,
   and exclusion of held claims from the returned 837. Compare latency, memory,
   throttling, and queue age with the agreed thresholds.
-  [Hosted synthetic upload evidence](#hosted-chrome-upload-verification)
+  [Hosted synthetic upload evidence](#hosted-chrome-upload-verification) ·
+  [Isolated pricing and delivery evidence](#pre-release-837-pricing-reconciliation-and-delivery)
 
 ### Rollback
 

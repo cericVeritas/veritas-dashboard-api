@@ -295,7 +295,10 @@ confirmed account-scoped 837 intake and legacy flat-file uploads for the two
 synthetic fixture accounts. The [isolated 837 smoke test](#pre-release-837-pricing-reconciliation-and-delivery)
 verified Professional and Institutional pricing against live OpenSearch, HCP
 reconciliation, archiving, and all three account-scoped downloads for each
-submission. The [release blockers](#release-blockers) include AWS SES sending
+submission. The [Chrome 837 smoke test](#pre-release-chrome-employer-groups-837-smoke-test)
+verified that drops on Employer Groups queued in Audit and Reprice for both
+synthetic accounts. HCP reconciled in both returned 837s, and Chrome saved
+all six artifacts. The [release blockers](#release-blockers) include AWS SES sending
 approval, legacy SMTP credential rotation, customer and mailbox approvals,
 the production claims-engine registry and routing, and verification on the
 production-configured candidate. Calvin Eric
@@ -999,16 +1002,18 @@ the matching code became active. Production was unchanged.
   customer claims. [837 intake conversion](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/WorkflowStages.java#L138) ·
   [Pricing claim defaults](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/x12/Claim837.java#L81)
 - [ ] **Upload routing, processing, and delivery on the production-configured
-  candidate.** Isolated pre-release passed hosted upload, Professional and
-  Institutional pricing, HCP reconciliation, archiving, and all three
-  downloads for the synthetic clients. Repeat the checks on the
-  production-configured candidate with the approved client mappings and
-  configured intake, archive, and outbound destinations. Exercise the
-  configured SFTP and Dropbox routes, read-only and cross-account API denials,
-  and each client's CSV and custom flat-file formats. Verify the returned
-  837, expected 999, and exception report at the assigned destinations.
-  [Hosted Chrome upload verification](#hosted-chrome-upload-verification) ·
-  [Isolated 837 processing and delivery](#pre-release-837-pricing-reconciliation-and-delivery)
+  candidate.** Isolated pre-release passed Professional and Institutional
+  pricing, archiving, and HCP reconciliation. Chrome verified Employer
+  Groups drops, account-scoped queues in Audit and Reprice, and downloads.
+  Repeat the browser and processing checks on the production-configured
+  candidate with the approved client mappings. Exercise the configured SFTP
+  and Dropbox routes, read-only and cross-account API denials, and each
+  client's CSV and custom flat-file formats. Verify that originals reach the
+  configured archive, and that the returned 837, expected 999, and exception
+  report reach the assigned destinations.
+  [Chrome 837 smoke test](#pre-release-chrome-employer-groups-837-smoke-test) ·
+  [Isolated 837 processing and delivery](#pre-release-837-pricing-reconciliation-and-delivery) ·
+  [Legacy flat-file upload evidence](#hosted-chrome-upload-verification)
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
@@ -1583,6 +1588,36 @@ The workflow definition SHA-256 was
 Customer-specific intake and delivery, audit inputs, and decommissioning
 remain open on the [release blockers](#release-blockers) list.
 
+#### Pre-release Chrome Employer Groups 837 smoke test
+
+Verified December 24, 2026 ET (December 25 UTC) in Chrome on the hosted
+account-aware pre-release site in `us-east-1`. A temporary same-origin
+test page dispatched synthetic file drop events to Employer Groups.
+
+| 837 fixture | Active account | Claim HCP allowed | Claim HCP savings | Hosted submission ID |
+| --- | --- | ---: | ---: | --- |
+| `F360-CHROME-012944811-837P.837` | Synthetic TPA A | $170.69 | $929.36 | `596b3044bd008df6aacb5010b15a10d121df1194c7041505a1d304d7cb011749` |
+| `F360-CHROME-012944811-837I.837` | Synthetic TPA B | $211.31 | $888.74 | `ccbc8654a8e676ed5556488412b0214904d5caf087f932794e115c449d16ad49` |
+
+- [x] **Employer Groups routing.** The Professional file appeared in Audit
+  and Reprice's ready-to-upload queue under Synthetic TPA A. After switching
+  to Synthetic TPA B, the Institutional file queued under B. Both files were
+  submitted from their queues and showed **Results ready with exceptions**.
+- [x] **HCP reconciliation.** Each returned 837 contained one priced claim
+  billed at $1,100.05. The two rounded service-line allowed amounts and
+  savings summed exactly to the claim-level HCP 10 values shown above.
+- [x] **Chrome downloads.** For each submission, Chrome saved the repriced
+  837, 999, and CSV exception report. All six files matched the sizes and
+  checksums of their published pre-release S3 copies. Both 999s reported
+  structural acceptance (`AK9*A*1*1*1`). Each report listed one
+  `NONPOSITIVE_BILLED` claim, which was excluded from the returned 837.
+- [x] **Test cleanup.** The original pre-release site artifact was restored
+  and the temporary synthetic operator was revoked.
+
+Repeat with approved client mappings, permissions, and delivery
+destinations on the production-configured candidate.
+[Release blockers](#release-blockers)
+
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot
@@ -1630,6 +1665,7 @@ remain open on the [release blockers](#release-blockers) list.
   SFTP and Dropbox intake. Check archiving, every artifact destination, retries,
   and exclusion of held claims from the returned 837. Compare latency, memory,
   throttling, and queue age with the agreed thresholds.
+  [Chrome 837 smoke test](#pre-release-chrome-employer-groups-837-smoke-test) ·
   [Hosted synthetic upload evidence](#hosted-chrome-upload-verification) ·
   [Isolated pricing and delivery evidence](#pre-release-837-pricing-reconciliation-and-delivery)
 

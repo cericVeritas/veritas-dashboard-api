@@ -298,8 +298,11 @@ reconciliation, archiving, and all three account-scoped downloads for each
 submission. The [Chrome 837 smoke test](#pre-release-chrome-employer-groups-837-smoke-test)
 verified that drops on Employer Groups queued in Audit and Reprice for both
 synthetic accounts. HCP reconciled in both returned 837s, and Chrome saved
-all six artifacts. The [release blockers](#release-blockers) include AWS SES sending
-approval, legacy SMTP credential rotation, customer and mailbox approvals,
+all six artifacts. The [pre-release 837 audit verification](#pre-release-837-audit-verification)
+confirmed internal review by default and line-level HCP `00` only for
+explicitly configured audit denials. The [release blockers](#release-blockers)
+include production audit inputs, AWS SES sending approval, legacy SMTP
+credential rotation, customer and mailbox approvals,
 the production claims-engine registry and routing, and verification on the
 production-configured candidate. Calvin Eric
 approved the [membership model, writer permissions, staff provisioner, and
@@ -993,14 +996,18 @@ the matching code became active. Production was unchanged.
   authenticated CPT and HCPCS searches return facility and non-facility
   rates there before enabling Price Lookup for pilot users.
   [Pre-release Price Lookup verification](#pre-release-price-lookup-verification)
-- [ ] **Audit and decommissioning inputs.** The reviewed 837 workflow submits
-  pricing claims with an empty line-audit findings map. The last staging review
-  found zero decommissioning feed mappings across ten client configurations.
-  Confirm the live index and code, flag, and effective-date fields. Wire audit
-  findings and verify review-only, explicitly configured denial, and full and
-  partial service-date overlap outcomes before enabling those rules for
-  customer claims. [837 intake conversion](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/workflow/WorkflowStages.java#L138) ·
-  [Pricing claim defaults](https://github.com/cericVeritas/veritas/blob/e3912b1b86ed930d7317ec53b0c540bee3239860/claims-engine/src/main/java/com/veritasallies/claims/x12/Claim837.java#L81)
+- [ ] **Audit and decommissioning inputs.** Isolated pre-release passed
+  default review and explicitly configured denials using synthetic NCCI
+  procedure pairs and a synthetic billed-amount threshold. For the
+  production-configured candidate, confirm the approved NCCI edit data,
+  billed-amount thresholds, and client-specific audit actions. Verify
+  private review records and the returned 837 for both review and denial.
+  Decommissioning feed work is deferred. The last staging review found
+  zero feed mappings across ten client configurations. That gate still
+  requires confirming the live index and its code, status flag, and
+  effective-date fields, then verifying full and partial service-date overlap
+  outcomes before enabling decommissioning for customer claims.
+  [Pre-release 837 audit verification](#pre-release-837-audit-verification)
 - [ ] **Upload routing, processing, and delivery on the production-configured
   candidate.** Isolated pre-release passed Professional and Institutional
   pricing, archiving, and HCP reconciliation. Chrome verified Employer
@@ -1618,6 +1625,40 @@ Repeat with approved client mappings, permissions, and delivery
 destinations on the production-configured candidate.
 [Release blockers](#release-blockers)
 
+#### Pre-release 837 audit verification
+
+Verified December 25, 2026 ET in the isolated
+`fiducia360-pre-release-claims-engine` workflow in `us-east-1`. Four synthetic
+submissions covered Professional and Institutional 837s under the default
+review policy and explicit client-level `DENY` actions. The smoke test used
+a synthetic NCCI procedure pair and an $80 billed-per-unit threshold.
+
+| 837 fixture | Account and audit policy | Audited claim HCP allowed | Audited claim HCP savings | Submission ID |
+| --- | --- | ---: | ---: | --- |
+| `F360-AUDIT-181245964-A-837P.837` | Synthetic TPA A, default review | $120.00 | $280.00 | `4e62cc548814806e75d34535a3e52c12d69c9615621ad6dbe6bf62a34f0e806e` |
+| `F360-AUDIT-181245964-A-837I.837` | Synthetic TPA A, default review | $120.00 | $280.00 | `ee24fb98bd627e16c4cd9e80950298d4a4d9afc13d541cf69377b9b150bf95fd` |
+| `F360-AUDIT-181245964-B-837P.837` | Synthetic TPA B, configured denial | $30.00 | $370.00 | `b8118e8894a3a97ba3b53767c65e7a206cb6fac331c6c284cb17a1fff0a0e1dc` |
+| `F360-AUDIT-181245964-B-837I.837` | Synthetic TPA B, configured denial | $30.00 | $370.00 | `2b9ca823935756314ee06dbfd10afff8ee25646472717ab90f1cd1fedc4f3f33` |
+
+- [x] **Default review.** The private pricing decisions recorded `NCCI` on
+  service line 2 and `BILLED_ANOMALY` on line 3 for both claim types. The
+  returned 837s kept those lines at $30.00 and $60.00 allowed, respectively,
+  without recipient-facing audit notes.
+- [x] **Configured denials.** Only the two flagged lines received $0 allowed,
+  HCP `00`, and `NTE*TPO*AUDIT FAILURE` in each returned 837. The unaffected
+  service line kept its $30.00 allowance. Claim-level HCP `10` reconciled
+  exactly to the line-level allowed amounts and savings in all four files.
+- [x] **Controls and acknowledgments.** Same-pair codes on separate service
+  dates and a line billed at the threshold produced no findings in the
+  control claims. All four controls priced normally, and all four 999s
+  reported structural acceptance. All four workflows succeeded.
+- [x] **Regressions and cleanup.** All 121 Java tests passed. The temporary
+  client denial actions were removed after verification.
+
+Deployed Java JAR SHA-256 was
+`67b1cfa869372a508dc021fe43a0f821f3a39c059a65f5f767949b11908b6336`.
+[Release blockers](#release-blockers)
+
 ### Deployment
 
 - [ ] Close the release blockers and confirm the production hostname, pilot
@@ -1660,6 +1701,7 @@ destinations on the production-configured candidate.
 - [ ] Run synthetic Professional and Institutional 837s. Check pricing-source
   selection, fallback, contract precedence, audit and decommissioning outcomes,
   HCP reconciliation, existing HCP passthrough, 999 validation, and claim holds.
+  [Pre-release 837 audit verification](#pre-release-837-audit-verification)
 - [ ] On the production-configured candidate, verify account-scoped browser
   routing for 837s and the approved CSV and custom flat-file formats. Exercise
   SFTP and Dropbox intake. Check archiving, every artifact destination, retries,

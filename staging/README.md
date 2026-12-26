@@ -305,7 +305,9 @@ explicitly configured audit denials. Both approved client IDs passed
 for intake, original archiving, and delivery of the 837, 999, and exception
 report. The [empty-workspace rehearsal](#harbor-and-cedar-empty-workspace-verification)
 verified account-scoped Employer Groups and Team Members for both synthetic
-pilots, including administrator writes, read-only restrictions, and isolation.
+pilots. The [Chrome check](#harbor-and-cedar-empty-workspace-chrome-check)
+confirmed empty group lists, administrator controls, read-only restrictions,
+and account isolation for Harbor and Cedar.
 The [release blockers](#release-blockers) include production workspace storage
 and permissions, audit inputs, AWS SES sending approval, legacy SMTP credential
 rotation, customer and mailbox approvals, and verification on the
@@ -976,6 +978,33 @@ team invitations and applies grants to the selected account.
 
 All 41 pre-release middleware tests passed. Production was unchanged.
 
+#### Harbor and Cedar empty-workspace Chrome check
+
+Verified on December 25, 2026 ET in Chrome Incognito on the hosted isolated
+pre-release site. Both administrators and both read-only analysts signed in.
+[Pre-release Employer Groups](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
+
+- [x] **Employer Groups.** Both administrators saw an empty list. Each
+  created a synthetic employer group with 5 covered lives and edited it to
+  10. Each analyst later opened their own account's group and saw 10 lives.
+- [x] **Team Members.** Each administrator saw their own roster, existing
+  invitations, and the invitation form. Both opened the analyst access
+  editor and saved the existing grants. The rehearsal kept the grants
+  in place and used the existing invitations.
+- [x] **Read-only permissions.** Both analysts could open their own group
+  and see the empty Linked claims and Linked documents sections. Chrome
+  hid controls for group creation and editing, team management, and claim
+  and document writes. The earlier hosted API rehearsal verified write
+  denials for read-only users.
+- [x] **Account isolation.** The account switcher offered only the signed-in
+  user's account for all four sessions. The other pilot's test group never
+  appeared, and each administrator saw only their own team and invitations.
+- [x] **Cleanup.** The two synthetic groups were removed, and each DynamoDB
+  workspace partition returned zero records. The test sessions were signed
+  out and temporary credential resources were removed.
+
+Production was unchanged.
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs and
@@ -1000,10 +1029,12 @@ All 41 pre-release middleware tests passed. Production was unchanged.
   to account-scoped production storage and write permissions. Configure the
   dedicated invitation and role writer with its approved database privileges.
   Initialize empty workspaces for the two approved production accounts.
-  On the production-configured candidate, verify group reads and writes,
-  invitations, role changes, claim and document linking, private downloads,
-  and cross-account denial with administrator and read-only users.
-  [Empty-workspace rehearsal](#harbor-and-cedar-empty-workspace-verification) ·
+  On the production-configured candidate, repeat the Chrome checks for both
+  roles and verify server-side account isolation. Exercise group reads and
+  writes, invitations, role changes, claim and document linking, and private
+  downloads before enabling the workspace for customers.
+  [Chrome workspace checks](#harbor-and-cedar-empty-workspace-chrome-check) ·
+  [Hosted API rehearsal](#harbor-and-cedar-empty-workspace-verification) ·
   [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
 - [ ] **Production pilot mailbox approval and delivery.** Confirm the four
   work mailboxes, one administrator and one analyst for each TPA. Confirm

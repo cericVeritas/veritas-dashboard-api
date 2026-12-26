@@ -303,9 +303,13 @@ confirmed internal review by default and line-level HCP `00` only for
 explicitly configured audit denials. Both approved client IDs passed
 [isolated pre-release SFTP verification](#pre-release-pilot-sftp-verification)
 for intake, original archiving, and delivery of the 837, 999, and exception
-report. The [release blockers](#release-blockers) include production audit
-inputs, AWS SES sending approval, legacy SMTP credential rotation, customer
-and mailbox approvals, and verification on the production-configured candidate. Calvin Eric approved the
+report. The [empty-workspace rehearsal](#harbor-and-cedar-empty-workspace-verification)
+verified account-scoped Employer Groups and Team Members for both synthetic
+pilots, including administrator writes, read-only restrictions, and isolation.
+The [release blockers](#release-blockers) include production workspace storage
+and permissions, audit inputs, AWS SES sending approval, legacy SMTP credential
+rotation, customer and mailbox approvals, and verification on the
+production-configured candidate. Calvin Eric approved the
 [membership model, writer permissions, staff provisioner, and tested roles](#approved-production-onboarding-decisions),
 as well as the pilot client IDs and SFTP folder layout. The production
 registry, SFTP endpoints, and partner 999 preferences still need confirmation.
@@ -853,6 +857,9 @@ unchanged.
   approved.
 - [x] **Page roles.** Both pilots will use the tested administrator and
   read-only analyst roles without exceptions.
+- [x] **Initial workspace.** Both customer pilots will start with no employer
+  groups, documents, or claim submissions.
+  [Empty-workspace rehearsal](#harbor-and-cedar-empty-workspace-verification)
 - [x] **Claims client IDs and SFTP folders.** Pilot A uses `f360-pilot-a` and
   pilot B uses `f360-pilot-b`. Both have approved, distinct SFTP intake,
   archive, and outbound paths. [Approved layout](production-pilot-proposal.md#approved-pilot-claims-routing)
@@ -936,12 +943,45 @@ During the rollout, sign-in briefly failed while the previous Lambda code was
 still serving with the expanded fixture configuration. Sign-in passed after
 the matching code became active. Production was unchanged.
 
+### Harbor and Cedar empty-workspace verification
+
+Verified on December 25, 2026 through the hosted isolated pre-release API.
+Both synthetic pilots started with zero employer groups, documents, and claim
+submissions. The workspace table uses `accountId` as its DynamoDB partition
+key and `recordKey` as its sort key. The isolated DocumentDB writer stores
+team invitations and applies grants to the selected account.
+[Workspace stack](fiducia360-pre-release-accounts.yaml) ·
+[Membership writer stack](fiducia360-pre-release-account-membership.yaml)
+
+| Synthetic pilot | Pre-release account ID | Pre-release claims client ID | Initial groups, documents, and submissions |
+| --- | --- | --- | --- |
+| Harbor Empty Workspace TPA | `676c63c1ca7fe42021bf4b83` | `onboard-harbor-provisioning-emptywksp1` | 0 groups, 0 documents, 0 submissions |
+| Cedar Empty Workspace TPA | `676c63c144189e04cfb5ce3f` | `onboard-cedar-provisioning-emptywksp1` | 0 groups, 0 documents, 0 submissions |
+
+- [x] **Administrator permissions.** Both first admins redeemed their emailed
+  signup links, created an employer group, and updated covered lives from
+  5 to 10. Each admin invited the assigned analyst, saw only their own
+  roster and invitations, and could change, revoke, and restore that
+  analyst's access. Existing sessions reflected the changes.
+- [x] **Read-only permissions.** Both analysts redeemed single-use links and
+  could view their own account's employer group. The API denied group
+  creation and edits, team roster access, invitations, and role changes.
+- [x] **Account isolation.** The API denied access to the other pilot's
+  groups, team records, and invitations in both directions. It also denied
+  switching into the other account and changing the other pilot's analyst
+  grant. Changes to one analyst's roles left the other pilot's roles intact.
+- [x] **Storage and cleanup.** Both test groups were verified in their own
+  DynamoDB partitions, then removed. Both partitions returned zero workspace
+  records. The temporary verifier stack was removed.
+
+All 41 pre-release middleware tests passed. Production was unchanged.
+
 ### Release blockers
 
-- [ ] **Customer pilot account approval.** Select two new customer TPAs.
-  Confirm each display name, business owner, named administrator and
-  read-only analyst, and initial employer groups or an empty starting account.
-  Confirm a default account for any user assigned to both pilots.
+- [ ] **Customer pilot account approval.** Select two new customer TPAs and
+  confirm each display name, business owner, named administrator, and
+  read-only analyst. Both pilots will start with empty workspaces. Confirm a
+  default account for any user assigned to both pilots.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
 - [ ] **Production claims-engine registry and routing.** The approved client
   IDs and SFTP folder layout passed the isolated pre-release rehearsal.
@@ -955,15 +995,16 @@ the matching code became active. Production was unchanged.
   or delivery.
   [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
-- [ ] **Production Employer Groups and team data.** Connect group, lives, team
-  membership, and role changes to account-scoped production storage and write
-  permissions. Implement the production invitation and role writer with
-  its approved database privileges.
-  Verify ownership for existing employer groups, indexed claims, and private
-  documents before carrying their links into the pilot. Recheck group-level
-  reads, link writes, and document
-  downloads across two approved accounts with administrator and read-only
-  users. [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
+- [ ] **Production Employer Groups and team data.** Connect group records,
+  covered lives, claims and document links, team memberships, and role changes
+  to account-scoped production storage and write permissions. Configure the
+  dedicated invitation and role writer with its approved database privileges.
+  Initialize empty workspaces for the two approved production accounts.
+  On the production-configured candidate, verify group reads and writes,
+  invitations, role changes, claim and document linking, private downloads,
+  and cross-account denial with administrator and read-only users.
+  [Empty-workspace rehearsal](#harbor-and-cedar-empty-workspace-verification) ·
+  [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
 - [ ] **Production pilot mailbox approval and delivery.** Confirm the four
   work mailboxes, one administrator and one analyst for each TPA. Confirm
   the candidate uses the verified production sender in `us-east-1` and the

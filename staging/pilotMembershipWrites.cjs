@@ -91,7 +91,8 @@ function pilotMembershipWrites({ loadConnection, accountClients, slots = new Map
       return changed.matchedCount ? okay({ updated: true }) : unavailable();
     }
 
-    if (!staffInvite && !(action === 'accept' && firstAdmin) && !pilotAnalystEmails.includes(email)) {
+    const approvedAnalyst = slot?.analystEmail ? email === slot.analystEmail : pilotAnalystEmails.includes(email);
+    if (!staffInvite && !(action === 'accept' && firstAdmin) && !approvedAnalyst) {
       return action === 'accept' ? invalid() : fail(400, 'Enter an approved synthetic analyst inbox.');
     }
     const id = accountId + ':' + email;

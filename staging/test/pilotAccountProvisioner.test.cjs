@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { pilotAccountProvisioner } = require('../pilotAccountProvisioner.cjs');
 const { pilotMembershipWrites, collectionName } = require('../pilotMembershipWrites.cjs');
-const { pilotProvisioningSlots } = require('../pilotMongoMembership.cjs');
+const { pilotDirectoryIdentity, pilotProvisioningSlots } = require('../pilotMongoMembership.cjs');
 const { FEATURE_ROLES } = require('../../services/featureRoles.cjs');
 
 const staffId = 'a'.repeat(24);
@@ -16,7 +16,7 @@ const cedar = {
 };
 const slots = pilotProvisioningSlots(JSON.stringify([harbor, cedar]));
 
-test('the Chrome and driver rehearsals use distinct accounts, clients, and inboxes', () => {
+test('the pre-release rehearsals use distinct accounts, clients, and inboxes', () => {
   const chromeHarbor = {
     accountId: 'd'.repeat(24), email: 'harbor-chrome-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io',
     clientId: 'onboard-harbor-provisioning-chrome1',
@@ -37,6 +37,20 @@ test('the Chrome and driver rehearsals use distinct accounts, clients, and inbox
   assert.deepEqual([...parse(chromeHarbor, chromeCedar).values()], [harbor, cedar, chromeHarbor, chromeCedar]);
   assert.deepEqual([...parse(chromeHarbor, chromeCedar, driverHarbor, driverCedar).values()],
     [harbor, cedar, chromeHarbor, chromeCedar, driverHarbor, driverCedar]);
+  const workspaces = [
+    { accountId: '2'.repeat(24), email: 'harbor-workspace-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io',
+      clientId: 'onboard-harbor-provisioning-workspace1' },
+    { accountId: '3'.repeat(24), email: 'cedar-workspace-provisioning-admin@pilot-inbox.staging-mail.fiducia360.io',
+      clientId: 'onboard-cedar-provisioning-workspace1' },
+  ];
+  const scoped = parse(chromeHarbor, chromeCedar, driverHarbor, driverCedar, ...workspaces);
+  const permits = pilotDirectoryIdentity(scoped);
+  for (const [index, pilot] of ['harbor', 'cedar'].entries()) {
+    const slot = scoped.get(workspaces[index].accountId);
+    assert.equal(slot.analystEmail, pilot + '-workspace-analyst@pilot-inbox.staging-mail.fiducia360.io');
+    assert.equal(permits(slot.analystEmail), true);
+  }
+  assert.equal(permits('other-workspace-analyst@pilot-inbox.staging-mail.fiducia360.io'), false);
   assert.throws(() => parse(chromeHarbor), /Invalid pilot provisioning slots/);
   assert.throws(() => parse(chromeHarbor, chromeCedar, driverHarbor), /Invalid pilot provisioning slots/);
   assert.throws(() => parse({ ...chromeHarbor, clientId: harbor.clientId }, chromeCedar), /Invalid pilot provisioning slot/);

@@ -38,19 +38,24 @@ function pilotProvisioningSlots(raw) {
     ['cedar-chrome-provisioning-admin', 'cedar'],
     ['harbor-driver-provisioning-admin', 'harbor'],
     ['cedar-driver-provisioning-admin', 'cedar'],
+    ['harbor-workspace-provisioning-admin', 'harbor', 'harbor-workspace-analyst'],
+    ['cedar-workspace-provisioning-admin', 'cedar', 'cedar-workspace-analyst'],
   ];
-  if (!Array.isArray(entries) || ![2, 4, 6].includes(entries.length)) throw new Error('Invalid pilot provisioning slots.');
+  if (!Array.isArray(entries) || ![2, 4, 6, 8].includes(entries.length)) throw new Error('Invalid pilot provisioning slots.');
   const slots = new Map();
   const clientIds = new Set();
-  for (const [alias, pilot] of fixtureEmails.slice(0, entries.length)) {
-    const email = alias + '@pilot-inbox.staging-mail.fiducia360.io';
+  for (const [alias, pilot, analystAlias] of fixtureEmails.slice(0, entries.length)) {
+    const domain = '@pilot-inbox.staging-mail.fiducia360.io';
+    const email = alias + domain;
+    const analystEmail = analystAlias && analystAlias + domain;
     const entry = entries.find(slot => slot?.email === email);
     if (!entry || !/^[a-f0-9]{24}$/.test(entry.accountId) || slots.has(entry.accountId) ||
         !new RegExp('^onboard-' + pilot + '-provisioning-[a-z0-9]{6,20}$').test(entry.clientId) ||
         clientIds.has(entry.clientId)) {
       throw new Error('Invalid pilot provisioning slot.');
     }
-    slots.set(entry.accountId, { accountId: entry.accountId, clientId: entry.clientId, email });
+    slots.set(entry.accountId, { accountId: entry.accountId, clientId: entry.clientId, email,
+      ...(analystEmail ? { analystEmail } : {}) });
     clientIds.add(entry.clientId);
   }
   return slots;
@@ -68,7 +73,8 @@ function pilotDirectoryClients(raw, slots) {
 }
 
 function pilotDirectoryIdentity(slots) {
-  const emails = new Set([...slots.values()].map(slot => slot.email));
+  const emails = new Set([...slots.values()].flatMap(slot =>
+    slot.analystEmail ? [slot.email, slot.analystEmail] : [slot.email]));
   if (slots.size) emails.add(staffEmail);
   return email => isPilotAccountEmail(email) || emails.has(email);
 }

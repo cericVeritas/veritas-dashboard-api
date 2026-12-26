@@ -317,7 +317,7 @@ Resources:
     Metadata:
       com.aws.cloudformation.Context:
         why: Lets the isolated account pilot exercise SES invitation sending from the approved staging identity.
-        must: Restrict SES to the staging sender, the mailbox simulator, and the four isolated pilot inbox recipients when configured.
+        must: Restrict SES to the staging sender, the mailbox simulator, and the explicitly listed synthetic pilot inbox recipients.
     Properties:
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -375,6 +375,10 @@ Resources:
                         - !Sub 'cedar-chrome-provisioning-admin@${StagingInvitationInboxDomain}'
                         - !Sub 'harbor-driver-provisioning-admin@${StagingInvitationInboxDomain}'
                         - !Sub 'cedar-driver-provisioning-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'harbor-workspace-provisioning-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-workspace-provisioning-admin@${StagingInvitationInboxDomain}'
+                        - !Sub 'harbor-workspace-analyst@${StagingInvitationInboxDomain}'
+                        - !Sub 'cedar-workspace-analyst@${StagingInvitationInboxDomain}'
                     'Null':
                       'ses:Recipients': 'false'
           - !Ref 'AWS::NoValue'

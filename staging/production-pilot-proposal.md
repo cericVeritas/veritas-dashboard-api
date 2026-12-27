@@ -11,11 +11,15 @@ starts with two new customer accounts. The
 tracks the release gates. Calvin approved empty starting workspaces, the
 dedicated DynamoDB table and private S3 bucket, the DocumentDB membership
 writer permissions, and the client IDs and SFTP layout for both slots.
-AWS inventory verified that the existing production app is in account
-`788082721267`, region `us-east-1`. Pilot resource placement and references,
-customer assignments, the claims registry, SFTP endpoints, and partner 999
-preferences remain pending.
+AWS inventory verified existing production hosting in account
+`788082721267`, region `us-east-1`. Calvin approved the pilot resource
+names, encryption and recovery settings, and separate Secrets Manager layout
+in that account and region. Runtime bindings, the private database path,
+document backup and retention, credential ownership, and customer assignments
+remain pending. The claims registry, SFTP endpoints, and partner 999
+preferences remain open.
 [Approved workspace storage](#approved-production-workspace-storage) ·
+[Approved membership secret layout](#approved-production-membership-secret-layout) ·
 [Production resource verification](#production-workspace-resource-verification) ·
 [Approved claims routing](#approved-pilot-claims-routing)
 
@@ -162,10 +166,16 @@ production grants for the selected account.
 
 #### Approved production workspace storage
 
-| Store | Approved scope |
+The following resource names and settings are approved for account
+`788082721267` in `us-east-1`.
+
+| Store | Approved resource and settings |
 | --- | --- |
-| Dedicated DynamoDB workspace table | Partition on the new production `accounts._id` stored as `accountId`. Use `recordKey` as the sort key for group records, document metadata, and claim and document links. Limit runtime access to the two verified production partition keys. Use conditional writes for group edits and link creation. |
-| Dedicated private S3 document bucket | Store documents in `portal-documents/f360-pilot-a/` and `portal-documents/f360-pilot-b/`. Use encryption, versioning, Block Public Access, and TLS. Check the active account's ownership and group link before issuing a short-lived download URL. |
+| Dedicated DynamoDB workspace table | `fiducia360-production-pilot-workspace` uses on-demand capacity, `alias/aws/dynamodb`, 35-day point-in-time recovery, and deletion protection. Use the production account ID as `accountId` and `recordKey` as the sort key. Limit runtime access to the two verified production partition keys. Use conditional writes for group edits and link creation. |
+| Dedicated private S3 document bucket | `fiducia360-prod-pilot-documents-788082721267-us-east-1` uses SSE-KMS with `alias/fiducia360-production-pilot-documents` and S3 Bucket Keys. Enable versioning, all four Block Public Access controls, bucket-owner-enforced object ownership, and TLS-only access. Use `portal-documents/f360-pilot-a/` and `portal-documents/f360-pilot-b/`. Verify account ownership and the group link before issuing a short-lived download URL. |
+
+Apply CloudFormation retention to the table, bucket, and customer-managed
+document key. Retain document versions during the empty-workspace rehearsal.
 
 The workspace API resolves the active account and mapped client from
 verified membership. Check group and document ownership before every read
@@ -174,30 +184,52 @@ DocumentDB writer. Enable claim linking after confirming the authoritative
 production claims registry and index and verifying the submission's client
 ownership. [Empty-workspace Chrome results](README.md#harbor-and-cedar-empty-workspace-chrome-check)
 
+#### Approved production membership secret layout
+
+Use separate Secrets Manager entries under
+`fiducia360/production/pilot-membership/` with the approved
+`alias/aws/secretsmanager` key. Bind each private function to its own secret
+and DocumentDB user in `veritas`.
+
+| Runtime role | Approved secret name |
+| --- | --- |
+| Resolver | `fiducia360/production/pilot-membership/resolver` |
+| Invitation and role writer | `fiducia360/production/pilot-membership/writer` |
+| Staff account provisioner | `fiducia360/production/pilot-membership/provisioner` |
+
+The [approved writer grants](#approved-membership-and-provisioning) apply
+within the active account. The resolver reads accounts and users. The
+separate staff provisioner reads and inserts account records. Record the
+complete Secrets Manager ARNs and verify each function binding at provisioning.
+
 #### Production workspace resource verification
 
 | Resource | Verified AWS finding |
 | --- | --- |
 | Existing production hosting | The Fiducia360 Amplify app and `WebALB` are in account `788082721267`, region `us-east-1`. |
-| DynamoDB | The proposed `fiducia360-production-pilot-workspace` table was absent from the account inventory across all 17 enabled regions. The workspace tables identified are staging and pre-release. |
+| DynamoDB | The approved name `fiducia360-production-pilot-workspace` was absent from the account inventory across all 17 enabled regions. The workspace tables identified are staging and pre-release. |
 | S3 | The account inventory included the private pre-release workspace bucket. A dedicated production pilot document bucket remains unverified. |
 | DocumentDB | The encrypted cluster `docdb-2025-07-17-18-51-07` is available in the existing production ALB's VPC. It is a candidate for the pilot membership store. |
 | Secrets Manager | `MongoDB-My7AOY` exists and is referenced by the earlier membership verification setup. The resolver, writer, and provisioner references verified in deployed configuration point to the isolated pre-release cluster. The three dedicated production runtime references remain unverified. |
 
 #### Pending production resource confirmations
 
-- [ ] Confirm the pilot workload placement and the exact DynamoDB table
-  and S3 bucket names and ARNs, plus their encryption, backup, and retention
-  settings.
-- [ ] Confirm `docdb-2025-07-17-18-51-07` as the pilot target and verify the
-  private runtime network path. Supply the three production Secrets Manager
-  ARNs for the separate resolver, writer, and staff provisioner credentials
-  and verify their function bindings and effective grants.
+- [ ] Confirm S3 bucket name availability and record the actual table,
+  bucket, and document KMS key ARNs after provisioning. Confirm the
+  document retention and backup schedule, the recovery rehearsal, and
+  the document key owner.
+- [ ] Verify the private subnets, security groups, Secrets Manager access,
+  and TLS connection to the candidate `docdb-2025-07-17-18-51-07`.
+  Confirm the database credential and rotation owner. Record the three
+  complete production secret ARNs and verify their function bindings and
+  effective grants.
 - [ ] Confirm the TPA and business owner for each slot, the named
   administrator and read-only analyst and their work mailboxes, and Calvin
   Eric's production staff user ID. After provisioning, bind each new
   `veritas.accounts._id` to its approved claims client ID to scope the
-  storage and permissions. [Customer approval table](#production-account-configuration-for-approval)
+  storage and permissions. Confirm the production invitation sender and
+  HTTPS signup origin before customer invitations.
+  [Customer approval table](#production-account-configuration-for-approval)
 
 ### Approved pilot claims routing
 
@@ -408,7 +440,7 @@ customer starts with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | Confirm pilot placement, the DynamoDB table and private S3 bucket ARNs, the DocumentDB candidate and private path, and the three production credential references and function bindings. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | Verify the provisioned resource ARNs, private DocumentDB access, document retention and backups, key and rotation ownership, and production secret bindings. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

@@ -308,8 +308,9 @@ verified account-scoped Employer Groups and Team Members for both synthetic
 pilots. The [Chrome check](#harbor-and-cedar-empty-workspace-chrome-check)
 confirmed empty group lists, administrator controls, read-only restrictions,
 and account isolation for Harbor and Cedar.
-Calvin Eric approved the dedicated DynamoDB table, private S3 bucket, and
-DocumentDB writer permissions for the two empty pilot workspaces.
+Calvin Eric approved the production resource names, encryption and recovery
+settings, and DocumentDB secret layout and writer permissions for both empty
+pilot workspaces.
 The [AWS inventory](production-pilot-proposal.md#production-workspace-resource-verification)
 verified existing production hosting in `788082721267` in `us-east-1` and
 identified `docdb-2025-07-17-18-51-07` as the DocumentDB candidate.
@@ -866,10 +867,20 @@ unchanged.
 - [x] **Initial workspace.** Both customer pilots will start with no employer
   groups, documents, or claim submissions.
   [Empty-workspace rehearsal](#harbor-and-cedar-empty-workspace-verification)
-- [x] **Production workspace storage design.** Approved a dedicated DynamoDB
-  table keyed by production account ID and a private S3 document bucket
-  with separate prefixes for `f360-pilot-a` and `f360-pilot-b`.
+- [x] **Production workspace storage.** Approved
+  `fiducia360-production-pilot-workspace` and
+  `fiducia360-prod-pilot-documents-788082721267-us-east-1` in account
+  `788082721267`, region `us-east-1`. Approved DynamoDB on-demand capacity,
+  `alias/aws/dynamodb`, 35-day point-in-time recovery, and deletion
+  protection. Approved private S3 versioning, SSE-KMS with
+  `alias/fiducia360-production-pilot-documents`, and separate document
+  prefixes for `f360-pilot-a` and `f360-pilot-b`.
   [Approved storage scope](production-pilot-proposal.md#approved-production-workspace-storage)
+- [x] **Production membership secret layout.** Approved separate resolver,
+  writer, and provisioner secrets under `fiducia360/production/pilot-membership/`
+  with `alias/aws/secretsmanager` and one credential binding per private
+  function.
+  [Approved secret names](production-pilot-proposal.md#approved-production-membership-secret-layout)
 - [x] **Claims client IDs and SFTP folders.** Pilot A uses `f360-pilot-a` and
   pilot B uses `f360-pilot-b`. Both have approved, distinct SFTP intake,
   archive, and outbound paths. [Approved layout](production-pilot-proposal.md#approved-pilot-claims-routing)
@@ -1034,16 +1045,16 @@ Production was unchanged.
   or delivery.
   [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
-- [ ] **Production Employer Groups and team data.** The DynamoDB table,
-  private S3 bucket, and DocumentDB writer scope are approved. AWS verified
-  existing production hosting in account `788082721267`, region `us-east-1`.
-  Confirm pilot placement and the dedicated table and bucket names, ARNs,
-  encryption, backup, and retention settings. Confirm the DocumentDB candidate
-  `docdb-2025-07-17-18-51-07` and the private runtime path. Verify the three
-  production Secrets Manager ARNs for the resolver, writer, and staff
-  provisioner and their function bindings and grants. Connect the approved
-  stores and roles, then initialize empty workspaces for the two confirmed
-  customer accounts.
+- [ ] **Production Employer Groups and team data.** The resource names,
+  encryption and recovery settings, and membership secret layout are approved
+  for account `788082721267`, region `us-east-1`. At provisioning, verify
+  S3 name availability and the actual table, bucket, and KMS key ARNs.
+  Confirm document retention and backups, the recovery rehearsal, the
+  document key owner, and the credential and rotation owner. Verify the
+  private runtime path to candidate `docdb-2025-07-17-18-51-07` and the
+  three complete production secret ARNs, function bindings, and grants.
+  Connect the approved stores and roles, then initialize empty workspaces for
+  the two confirmed customer accounts.
   [Verified resources](production-pilot-proposal.md#production-workspace-resource-verification) ·
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
   On the production-configured candidate, repeat the Chrome checks for both

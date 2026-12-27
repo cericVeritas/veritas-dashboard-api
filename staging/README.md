@@ -311,12 +311,12 @@ and account isolation for Harbor and Cedar.
 Calvin Eric approved the production resource names, encryption and recovery
 settings, and DocumentDB secret layout and writer permissions for both empty
 pilot workspaces.
-The [AWS inventory](production-pilot-proposal.md#production-workspace-resource-verification)
-verified existing production hosting in `788082721267` in `us-east-1` and
-identified `docdb-2025-07-17-18-51-07` as the DocumentDB candidate.
-The [release blockers](#release-blockers) include production resource and
-customer confirmations, workspace wiring, audit inputs, AWS SES sending
-approval, legacy SMTP credential rotation, and verification on the
+The [production pilot workspace stack](#production-pilot-workspace-verification)
+created the verified DynamoDB table, private S3 bucket, KMS key and alias,
+and three empty Secrets Manager entries in `788082721267`, `us-east-1`.
+The [release blockers](#release-blockers) include DocumentDB and customer
+confirmations, workspace wiring, audit inputs, AWS SES sending approval,
+legacy SMTP credential rotation, and verification on the
 production-configured candidate. The production claims registry, SFTP
 endpoints, and partner 999 preferences still need confirmation.
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1024,6 +1024,30 @@ pre-release site. Both administrators and both read-only analysts signed in.
 
 Production was unchanged.
 
+### Production pilot workspace verification
+
+Change set `pilot-workspace-review-20261227t020645` completed on stack
+`fiducia360-production-pilot-workspace` in account `788082721267`, region
+`us-east-1`. AWS verified all eight additions in `CREATE_COMPLETE`.
+Existing production services and DocumentDB were unchanged.
+
+- [x] **DynamoDB.** `fiducia360-production-pilot-workspace` is `ACTIVE`.
+  Verified the `accountId` and `recordKey` keys, on-demand billing,
+  encryption with `alias/aws/dynamodb`, deletion protection, and 35-day
+  point-in-time recovery.
+- [x] **Private S3.** `fiducia360-prod-pilot-documents-788082721267-us-east-1`
+  has all four public access blocks, versioning, bucket-owner-enforced
+  ownership, TLS-only access, default SSE-KMS, and S3 Bucket Keys.
+- [x] **KMS.** `alias/fiducia360-production-pilot-documents` resolves to the
+  bucket's enabled key `0667a28c-614b-44fe-a5f7-cbb7abc5cda8`. Automatic
+  rotation is enabled.
+- [x] **Empty Secrets Manager entries.** `resolver`, `writer`, and
+  `provisioner` under `fiducia360/production/pilot-membership/` each have
+  zero versions and use `alias/aws/secretsmanager`.
+
+[Verified resource ARNs and stack](production-pilot-proposal.md#production-workspace-resource-verification) ·
+[Verified secret ARNs](production-pilot-proposal.md#approved-production-membership-secret-layout)
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs and
@@ -1045,18 +1069,20 @@ Production was unchanged.
   or delivery.
   [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
-- [ ] **Production Employer Groups and team data.** The resource names,
-  encryption and recovery settings, and membership secret layout are approved
-  for account `788082721267`, region `us-east-1`. At provisioning, verify
-  S3 name availability and the actual table, bucket, and KMS key ARNs.
-  Confirm document retention and backups, the recovery rehearsal, the
-  document key owner, and the credential and rotation owner. Verify the
-  private runtime path to candidate `docdb-2025-07-17-18-51-07` and the
-  three complete production secret ARNs, function bindings, and grants.
-  Connect the approved stores and roles, then initialize empty workspaces for
-  the two confirmed customer accounts.
-  [Verified resources](production-pilot-proposal.md#production-workspace-resource-verification) ·
+- [ ] **Production DocumentDB target and runtime credentials.** Confirm
+  `docdb-2025-07-17-18-51-07` as the membership target, the private subnets and
+  security groups, TLS connectivity, and the credential and rotation owner.
+  Provision the approved resolver, invitation and role writer, and staff
+  provisioner principals. Populate the three empty secrets and verify each
+  function's secret binding, access to Secrets Manager, and effective
+  database grants.
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
+- [ ] **Production Employer Groups and team data.** The DynamoDB table,
+  private S3 bucket, and document key are provisioned and verified. Confirm
+  document retention and backups, the recovery rehearsal, and the document
+  key owner. Bind the workspace runtime with account-scoped access to the
+  verified stores and initialize empty workspaces for both confirmed customers.
+  [Verified resources](#production-pilot-workspace-verification)
   On the production-configured candidate, repeat the Chrome checks for both
   roles and verify server-side account isolation. Exercise group reads and
   writes, invitations, role changes, claim and document linking, and private

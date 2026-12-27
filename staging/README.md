@@ -316,13 +316,14 @@ for both empty pilot workspaces.
 The [production pilot workspace stack](#production-pilot-workspace-verification)
 created the verified DynamoDB table, private S3 bucket, KMS key and alias,
 and three empty Secrets Manager entries in `788082721267`, `us-east-1`.
-The [private DocumentDB TLS check](#private-documentdb-tls-verification)
-verified the approved cluster from the pre-release verifier subnet. Calvin
-approved the [production DocumentDB target and private network](production-pilot-proposal.md#approved-documentdb-target-and-private-network).
-The [release blockers](#release-blockers) include DocumentDB provisioning
-and runtime verification, workspace wiring, audit inputs, and legacy SMTP
-credential rotation. Customer identities, mailboxes, and partner routing
-are tracked in the [customer pilot activation checks](#customer-pilot-activation-checks).
+The [production DocumentDB network](#production-documentdb-network-verification)
+is deployed and verified in AWS, including its private subnets, security
+groups, ingress rule, and Secrets Manager endpoint. The earlier
+[private TLS check](#private-documentdb-tls-verification) used the pre-release
+verifier subnet. The [release blockers](#release-blockers) include
+DocumentDB provisioning decisions, credential setup and runtime
+verification, workspace wiring, audit inputs, and legacy SMTP credential
+rotation. Customer identities, mailboxes, and partner routing are tracked in the [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
 [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
 
@@ -895,7 +896,7 @@ unchanged.
   `us-east-1b`. Approved the dedicated runtime and Secrets Manager endpoint
   security groups, a single TCP `27017` database ingress rule from the
   runtime group, and the endpoint-specific Secrets Manager URL.
-  [Approved network configuration](production-pilot-proposal.md#approved-documentdb-target-and-private-network)
+  [Deployed network verification](#production-documentdb-network-verification)
 - [x] **Claims client IDs and SFTP folders.** Pilot A uses `f360-pilot-a` and
   pilot B uses `f360-pilot-b`. Both have approved, distinct SFTP intake,
   archive, and outbound paths. [Approved layout](production-pilot-proposal.md#approved-pilot-claims-routing)
@@ -1076,6 +1077,32 @@ and its ZIP were removed. Existing production services and DocumentDB were
 unchanged. Authentication and effective grants await provisioning.
 [Private TLS evidence](production-pilot-proposal.md#private-documentdb-tls-verification)
 
+### Production DocumentDB network verification
+
+Change set `pilot-documentdb-network-review-20261227t040848` reached `CREATE_COMPLETE`
+on stack `fiducia360-production-pilot-documentdb-network`. AWS verified all
+ten network resources in account `788082721267`, `us-east-1`.
+
+- [x] **Private subnets.** `subnet-0829553e6b003284c`
+  (`172.31.255.160/27`, `us-east-1a`) and
+  `subnet-06489cb3f923dd00e` (`172.31.255.192/27`, `us-east-1b`)
+  use local-only route table `rtb-0eb0b04bd5764d848` and have public IP
+  assignment disabled.
+- [x] **Security groups and database ingress.** Runtime
+  `sg-0e42f9e46584a834f` permits outbound traffic to DocumentDB on TCP `27017`
+  and Secrets Manager endpoint group `sg-03f460a9a022a9539` on TCP `443`.
+  Rule `sgr-07d263a0ae4a53d73` allows database ingress only from the runtime
+  group. Existing database rules and attachments were preserved.
+- [x] **Secrets Manager endpoint.** `vpce-018e746480afdacdc` is `available` in
+  both private subnets, with private DNS disabled. Its policy limits each
+  planned role to reading the matching secret ARN. All three secrets still
+  have zero versions.
+  [Endpoint URL and stack](production-pilot-proposal.md#approved-documentdb-target-and-private-network)
+
+The cluster remained available, and existing production services were
+unchanged. Runtime TLS and authentication on the new network await
+provisioning of the pilot functions and principals.
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
@@ -1084,18 +1111,19 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
 
 - [ ] **DocumentDB provisioning owners, DBA access, window, and backup.**
   Name the DBA, the credential and rotation owner, and the rollback owner.
-  Confirm the private DBA access path and the provisioning window. Decide
-  whether to take a pre-change snapshot or use the verified continuous
-  backup, which currently has one day of retention. Record restore evidence
+  Approve the private DBA access path and the window for creating the
+  principals and populating their secrets. Decide whether to take a
+  DocumentDB snapshot before creating the principals or use the verified
+  continuous backup, which has one day of retention. Record restore evidence
   and the recovery approach.
-- [ ] **Production DocumentDB provisioning and runtime verification.**
-  Provision the approved target's private network and configure the
-  candidate handlers for `veritas` and the approved production usernames.
-  Provision the resolver, invitation and role writer, and staff provisioner
-  principals and populate their three secrets. From each pilot function,
-  verify private TLS, exact-secret access, authentication, effective grants,
+- [ ] **Production DocumentDB credentials and runtime verification.**
+  Configure the candidate handlers for `veritas`, the approved production
+  usernames, and the verified subnets, runtime group, and Secrets Manager
+  endpoint. Create the resolver, invitation and role writer, and staff provisioner principals and
+  populate their three secrets. From each pilot function, verify private TLS
+  on the new network, exact-secret access, authentication, effective grants,
   and account-scoped authorization.
-  [Approved network](production-pilot-proposal.md#approved-documentdb-target-and-private-network) ·
+  [Verified network](#production-documentdb-network-verification) ·
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,
   private S3 bucket, and document key are provisioned and verified. Confirm

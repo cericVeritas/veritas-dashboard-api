@@ -13,12 +13,15 @@ dedicated DynamoDB table and private S3 bucket, the DocumentDB target and
 private network, the three grants and secret bindings, and the client IDs
 and SFTP layout for both slots. The pilot CloudFormation stack created the
 workspace resources and three empty Secrets Manager entries in account
-`788082721267`, region `us-east-1`. A
-[private TLS probe](#private-documentdb-tls-verification) verified the
-approved cluster from the pre-release verifier subnet. Provisioning owners,
-private DBA access, the provisioning window, and the backup decision remain
-open. Use synthetic accounts and claims for release verification. Customer
-invitations and customer-specific intake and delivery stay disabled until
+`788082721267`, region `us-east-1`. The
+[DocumentDB network stack](#approved-documentdb-target-and-private-network)
+deployed the verified private subnets, security groups, ingress rule, and
+Secrets Manager endpoint. The earlier
+[private TLS probe](#private-documentdb-tls-verification) used the pre-release
+verifier subnet. Owners, private DBA access, the DocumentDB provisioning
+window, and the backup decision remain open. Use synthetic accounts and
+claims for release verification. Customer invitations and customer-specific
+intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
 [Approved workspace storage](#approved-production-workspace-storage) ·
@@ -229,7 +232,7 @@ and DocumentDB were unchanged.
 | S3 | `arn:aws:s3:::fiducia360-prod-pilot-documents-788082721267-us-east-1` is private in `us-east-1`. All public access blocks, bucket-owner-enforced ownership, versioning, TLS-only access, default SSE-KMS with the dedicated key, and S3 Bucket Keys were verified. |
 | KMS | `arn:aws:kms:us-east-1:788082721267:key/0667a28c-614b-44fe-a5f7-cbb7abc5cda8` is enabled. `alias/fiducia360-production-pilot-documents` resolves to that key, and automatic rotation is enabled. |
 | Secrets Manager | The [resolver, writer, and provisioner entries](#approved-production-membership-secret-layout) each have zero versions. |
-| DocumentDB | Calvin approved the encrypted cluster `docdb-2025-07-17-18-51-07` as the production membership target. The [private TLS probe](#private-documentdb-tls-verification) verified access from the pre-release verifier subnet. Authentication and effective grants from the production runtime remain pending. |
+| DocumentDB | Calvin approved the encrypted cluster `docdb-2025-07-17-18-51-07` as the production membership target. The [production pilot network](#approved-documentdb-target-and-private-network) is deployed and verified in AWS. The previous TLS probe used the pre-release verifier subnet. TLS, authentication, and effective grants from the production pilot functions remain pending. |
 
 #### Private DocumentDB TLS verification
 
@@ -243,34 +246,41 @@ Existing production services and DocumentDB were unchanged.
 
 #### Approved DocumentDB target and private network
 
-Calvin Eric approved `docdb-2025-07-17-18-51-07` for production membership
-and the following planned network in VPC `vpc-0f2735e674ffda242`.
+Calvin Eric approved `docdb-2025-07-17-18-51-07` for production membership.
+Change set `pilot-documentdb-network-review-20261227t040848` deployed the approved
+network in VPC `vpc-0f2735e674ffda242` in account `788082721267`, region
+`us-east-1`. Stack `fiducia360-production-pilot-documentdb-network` reached
+`CREATE_COMPLETE` with all ten additions verified.
+[CloudFormation network stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-network%2F3d331520-01ab-11f2-a88c-12ffd8049241)
 
-| Component | Approved configuration |
+| Component | Verified deployment |
 | --- | --- |
-| Private subnets | `172.31.255.160/27` in `us-east-1a` and `172.31.255.192/27` in `us-east-1b`, with public IP assignment disabled and a VPC-local-only route table. |
-| Runtime and database access | Dedicated runtime security group and one TCP `27017` ingress rule on `mongo` (`sg-0a466756cc1593e99`), with the new runtime security group as its source. |
-| Secrets Manager | Dedicated two-AZ interface endpoint and endpoint security group. Allow TCP `443` from the runtime group. Leave private DNS disabled and use the endpoint-specific regional HTTPS URL. Limit each function to reading its exact secret ARN. |
+| Private subnets | `subnet-0829553e6b003284c` (`172.31.255.160/27`, `us-east-1a`) and `subnet-06489cb3f923dd00e` (`172.31.255.192/27`, `us-east-1b`). Both use VPC-local-only route table `rtb-0eb0b04bd5764d848` and have public IP assignment disabled. |
+| Security groups | Runtime `sg-0e42f9e46584a834f` allows outbound TCP `27017` to the database group and TCP `443` to endpoint group `sg-03f460a9a022a9539`. The endpoint group accepts HTTPS only from the runtime group. |
+| DocumentDB ingress | `sgr-07d263a0ae4a53d73` allows TCP `27017` on `mongo` (`sg-0a466756cc1593e99`) only from the pilot runtime group. Existing database rules and attachments were preserved, and the cluster remained available. |
+| Secrets Manager endpoint | Interface endpoint `vpce-018e746480afdacdc` is `available` with a private interface in each subnet. Private DNS is disabled. Set `PILOT_MONGO_SECRETS_ENDPOINT` to `https://vpce-018e746480afdacdc-y1xfv2s6.secretsmanager.us-east-1.vpce.amazonaws.com`. The endpoint policy limits each planned role to reading its matching secret ARN. |
 
-The network design is approved and awaits provisioning. The earlier TLS
-check used the pre-release verifier subnet. The three secrets remain empty.
+The three membership secrets still have zero versions. The pre-release
+endpoint and existing production services were unchanged.
 
 #### Pending production resource confirmations
 
 - [ ] Name the DBA, database credential and rotation owner, and rollback
-  owner. Confirm the private DBA execution path and the provisioning window.
-- [ ] Decide whether to take a pre-change DocumentDB snapshot or use the
-  verified continuous backup, which currently has one day of retention.
-  Record the restore evidence and recovery approach.
+  owner. Approve the private DBA access path and the window for creating
+  the DocumentDB principals and populating their secrets.
+- [ ] Decide whether to take a DocumentDB snapshot before creating the
+  principals or use the verified continuous backup, which has one day of
+  retention. Record restore evidence and the recovery approach.
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Verify account-scoped access to the
   provisioned table, bucket, and key on the production-configured candidate.
-- [ ] Provision the approved network, configure the candidate handlers for
-  `veritas` and the approved usernames, and provision the three approved
-  principals and populate their secrets. From each pilot function, verify
-  private TLS, access to its bound secret, authentication, and effective
-  grants. Verify allowed operations and cross-account denials with synthetic
-  accounts.
+- [ ] Configure the candidate handlers for `veritas`, the approved
+  usernames, and the verified subnets, runtime group, and endpoint. Create
+  the three approved
+  principals and populate their secrets in the provisioning window. From
+  each pilot function, verify private TLS on the new network, access to
+  its bound secret, authentication, and effective grants. Verify allowed
+  operations and cross-account denials with synthetic accounts.
   [Current connection settings](pilotMongoMembership.cjs#L5) ·
   [Approved grants and bindings](#approved-production-membership-secret-layout)
 
@@ -485,7 +495,7 @@ with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | Complete technical production readiness, including provisioning and verifying the approved DocumentDB network, roles and bindings. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | The DocumentDB network is provisioned and verified. Complete technical readiness by creating the principals, populating the three secret entries, and verifying the runtime connections and permissions. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

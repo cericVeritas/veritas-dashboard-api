@@ -1,6 +1,6 @@
 # Fiducia360 production pilot proposal
 
-**Pilot workspace resources are verified. Production runtime configuration, customer confirmations, and release approval are pending.**
+**Production can go live with zero users onboarded once the technical release gates are met. Customer onboarding has its own approvals.**
 
 The isolated synthetic pilot passed the Chrome checks on December 19, 2026 ET.
 Calvin confirmed that the two existing production accounts are test records
@@ -9,14 +9,18 @@ and that production has no onboarded users attached to an account. The
 starts with two new customer accounts. The
 [production readiness checklist](README.md#production-readiness-checklist)
 tracks the release gates. Calvin approved empty starting workspaces, the
-dedicated DynamoDB table and private S3 bucket, the three DocumentDB grants
-and secret bindings, and the client IDs and SFTP layout for both slots.
-The pilot CloudFormation stack created the workspace resources and three
-empty Secrets Manager entries in account `788082721267`, region `us-east-1`.
-A [private TLS probe](#private-documentdb-tls-verification) verified the
-candidate cluster. Production credentials, runtime wiring and verification,
-document backup and retention, and customer assignments remain pending.
-The claims registry, SFTP endpoints, and partner 999 preferences remain open.
+dedicated DynamoDB table and private S3 bucket, the DocumentDB target and
+private network, the three grants and secret bindings, and the client IDs
+and SFTP layout for both slots. The pilot CloudFormation stack created the
+workspace resources and three empty Secrets Manager entries in account
+`788082721267`, region `us-east-1`. A
+[private TLS probe](#private-documentdb-tls-verification) verified the
+approved cluster from the pre-release verifier subnet. Provisioning owners,
+private DBA access, the provisioning window, and the backup decision remain
+open. Use synthetic accounts and claims for release verification. Customer
+invitations and customer-specific intake and delivery stay disabled until
+the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
+are complete.
 [Approved workspace storage](#approved-production-workspace-storage) ·
 [Approved membership secret layout](#approved-production-membership-secret-layout) ·
 [Production resource verification](#production-workspace-resource-verification) ·
@@ -91,21 +95,21 @@ The pre-release transaction table's `RecentSubmissions` index was active.
 The staged MongoDB account resolver accepts fixture identities. The
 middleware's production MongoDB path uses a different membership
 resolver, and account switching and staff onboarding currently rely on
-the isolated workspace. Before activating the pilot, connect those
-routes to the approved production account, grant, and workspace stores.
-Run the permission and routing checks again with the approved pilot
-configuration. Keep intake, outbound delivery, and customer invitations
-gated by [release approval](README.md#release-blockers).
+the isolated workspace. Before production release, connect the membership
+and workspace routes to the approved production stores and rerun permission
+and routing checks with synthetic accounts. Require the
+[customer activation approvals](README.md#customer-pilot-activation-checks)
+before enabling customer intake, outbound delivery, or invitations.
 [Middleware membership and workspace selection](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/handler.cjs#L35) ·
 [Fixture resolver](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/mongoAccountMembership.cjs#L5)
 
 ## Production account configuration for approval
 
-Select two customer TPA accounts and confirm each account's display name and
-business owner. Once approved, provision the production account records,
+For customer activation, select two TPAs and confirm each account's display
+name and business owner. Once approved, provision the account records,
 onboard the named users, and record each account's claims-engine mapping.
-Both pilots will start with zero employer groups, documents, and claim
-submissions.
+Both customer pilots will start with zero employer groups, documents, and
+claim submissions. Production go-live can precede these steps.
 
 | Proposed pilot slot | Customer TPA and business owner | Production `accounts._id` | Initial memberships and scoped roles | Workspace at launch | Production claims-engine `clientId` |
 | --- | --- | --- | --- | --- | --- |
@@ -121,11 +125,11 @@ submissions.
 | Staff provisioner | Calvin Eric will create the two approved pilot accounts and invite their first administrators. Each TPA administrator can then invite and manage analysts in their own account. |
 | Page roles | Use the tested TPA administrator and read-only analyst grants below without exceptions. |
 
-Production provisioning and verification remain release gates. Configure
-Calvin's staff access and verify account creation and first-admin invitation
-issuance through the staff onboarding path. Account creation requires a
-separate permission from the invitation and role writer's read access to
-accounts.
+Production runtime provisioning and security verification remain release
+gates. Rehearse staff account creation and first-admin invitation issuance
+with synthetic identities. Confirm Calvin's production staff user ID before
+enabling customer provisioning. Account creation uses the staff provisioner's
+separate permissions on `veritas.accounts`.
 
 ### User memberships and page roles
 
@@ -142,11 +146,11 @@ admin rights follow the active account.
 | Customer pilot B | TPA administrator | Pending confirmation | If applicable |
 | Customer pilot B | Read-only analyst | Pending confirmation | If applicable |
 
-Confirm the sender address, sending AWS region, and HTTPS signup origin
-for the production pilot. The connected SES account in `us-east-1` is
-in the sandbox and its verified identities belong to staging. Verify
-that the approved mailboxes can receive from the selected sender, then
-repeat receipt and redemption on the production-configured candidate.
+Before enabling customer invitations, confirm the production sender in
+`us-east-1`, SES production sending access, and the HTTPS signup origin.
+Verify receipt and redemption from the approved sender on the
+production-configured candidate. Keep customer invitations disabled until
+the mailbox and sending checks are complete.
 [Pre-release inbox evidence](README.md#customer-onboarding-real-inbox-evidence)
 
 | Approved role | Tested page grants |
@@ -225,7 +229,7 @@ and DocumentDB were unchanged.
 | S3 | `arn:aws:s3:::fiducia360-prod-pilot-documents-788082721267-us-east-1` is private in `us-east-1`. All public access blocks, bucket-owner-enforced ownership, versioning, TLS-only access, default SSE-KMS with the dedicated key, and S3 Bucket Keys were verified. |
 | KMS | `arn:aws:kms:us-east-1:788082721267:key/0667a28c-614b-44fe-a5f7-cbb7abc5cda8` is enabled. `alias/fiducia360-production-pilot-documents` resolves to that key, and automatic rotation is enabled. |
 | Secrets Manager | The [resolver, writer, and provisioner entries](#approved-production-membership-secret-layout) each have zero versions. |
-| DocumentDB | The encrypted cluster `docdb-2025-07-17-18-51-07` remains the membership-store candidate. The [private TLS probe](#private-documentdb-tls-verification) verified the network and certificate. Authentication and effective grants for the three production principals remain pending. |
+| DocumentDB | Calvin approved the encrypted cluster `docdb-2025-07-17-18-51-07` as the production membership target. The [private TLS probe](#private-documentdb-tls-verification) verified access from the pre-release verifier subnet. Authentication and effective grants from the production runtime remain pending. |
 
 #### Private DocumentDB TLS verification
 
@@ -237,30 +241,38 @@ AWS certificate chain. The verifier used no database credentials and issued
 no database queries. The verifier and its deployment ZIP were removed.
 Existing production services and DocumentDB were unchanged.
 
+#### Approved DocumentDB target and private network
+
+Calvin Eric approved `docdb-2025-07-17-18-51-07` for production membership
+and the following planned network in VPC `vpc-0f2735e674ffda242`.
+
+| Component | Approved configuration |
+| --- | --- |
+| Private subnets | `172.31.255.160/27` in `us-east-1a` and `172.31.255.192/27` in `us-east-1b`, with public IP assignment disabled and a VPC-local-only route table. |
+| Runtime and database access | Dedicated runtime security group and one TCP `27017` ingress rule on `mongo` (`sg-0a466756cc1593e99`), with the new runtime security group as its source. |
+| Secrets Manager | Dedicated two-AZ interface endpoint and endpoint security group. Allow TCP `443` from the runtime group. Leave private DNS disabled and use the endpoint-specific regional HTTPS URL. Limit each function to reading its exact secret ARN. |
+
+The network design is approved and awaits provisioning. The earlier TLS
+check used the pre-release verifier subnet. The three secrets remain empty.
+
 #### Pending production resource confirmations
 
-- [ ] Confirm the document retention and backup schedule, the recovery
-  rehearsal, and the document KMS key owner. Verify account-scoped access
-  to the provisioned table, bucket, and key on the production-configured
-  candidate.
-- [ ] Confirm the production membership target, the pilot runtime subnets
-  and security groups, and the database credential and rotation owner.
-  Configure the candidate handlers for `veritas` and the approved usernames.
-  The pre-release handlers currently pin the synthetic database and users.
-  [Current connection settings](pilotMongoMembership.cjs#L5)
-- [ ] Provision the three approved principals and populate their secrets
-  during production provisioning. From each pilot function, verify private
-  TLS, access to its bound secret, authentication, and effective grants.
-  Verify that account-scoped operations succeed and cross-account operations
-  are denied.
+- [ ] Name the DBA, database credential and rotation owner, and rollback
+  owner. Confirm the private DBA execution path and the provisioning window.
+- [ ] Decide whether to take a pre-change DocumentDB snapshot or use the
+  verified continuous backup, which currently has one day of retention.
+  Record the restore evidence and recovery approach.
+- [ ] Confirm document retention and backup coverage, the recovery rehearsal,
+  and the document KMS key owner. Verify account-scoped access to the
+  provisioned table, bucket, and key on the production-configured candidate.
+- [ ] Provision the approved network, configure the candidate handlers for
+  `veritas` and the approved usernames, and provision the three approved
+  principals and populate their secrets. From each pilot function, verify
+  private TLS, access to its bound secret, authentication, and effective
+  grants. Verify allowed operations and cross-account denials with synthetic
+  accounts.
+  [Current connection settings](pilotMongoMembership.cjs#L5) ·
   [Approved grants and bindings](#approved-production-membership-secret-layout)
-- [ ] Confirm the TPA and business owner for each slot, the named
-  administrator and read-only analyst and their work mailboxes, and Calvin
-  Eric's production staff user ID. After provisioning, bind each new
-  `veritas.accounts._id` to its approved claims client ID to scope the
-  storage and permissions. Confirm the production invitation sender and
-  HTTPS signup origin before customer invitations.
-  [Customer approval table](#production-account-configuration-for-approval)
 
 ### Approved pilot claims routing
 
@@ -295,7 +307,7 @@ generated, and the 999 when the partner expects one.
 Rehearse both production-configured routes with synthetic 837s before
 enabling customer processing. Verify the account-to-client mapping,
 original archive, each expected artifact, and access from both accounts.
-[Release blockers](README.md#release-blockers)
+[Customer activation checks](README.md#customer-pilot-activation-checks)
 
 ### Verified pre-release claims mappings
 
@@ -348,8 +360,8 @@ the synthetic files byte for byte, and each dashboard showed its own totals.
 
 That onboarding rehearsal used seeded claim results. The
 [pre-release routing verification](#verified-pre-release-claims-mappings)
-records the separate A/B workflow checks. Live customer routes require
-production confirmation and release approval.
+records the separate A/B workflow checks. Enabling live customer routes
+requires the [customer activation approvals](README.md#customer-pilot-activation-checks).
 
 ## Production code reference
 
@@ -449,29 +461,31 @@ Keep the production Amplify and ALB routes in service during verification.
 The [account-aware pre-release deployment](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
 verified separate-origin hosting and two-account isolation with synthetic
 records. Repeat sign-in, switching, and isolation on the exact candidate
-using the approved production account grants and client mappings.
+with synthetic identities and client mappings. Confirm that sessions without
+an account have the default Contract Portal access and receive no account data.
 
 Use the [verified candidate artifacts](#pilot-candidate-verification-on-december-21-2026-et)
-as the review baseline. Record the exact artifacts and configuration
-after connecting the approved production membership and claims-engine
-sources. Confirm private resolver access to `veritas.accounts` and
+as the review baseline. Record the exact artifacts and configuration for the
+approved production membership and workspace stores and the synthetic claims
+rehearsal. Confirm private resolver access to `veritas.accounts` and
 `veritas.users`, verify the writer's collection grants, and wire the approved
 DynamoDB workspace table and S3 document bucket. Verify group writes and
-staff account creation through their authorized paths.
+staff account creation with synthetic records.
 [Pending production resource confirmations](#pending-production-resource-confirmations)
 
 ## First customer pilot onboarding plan
 
-Account1 and Evidium remain production test records. Create two new
-`veritas.accounts` records for the selected customers after approval. Each
-customer starts with one TPA administrator and one read-only analyst.
+Production may be released with zero users onboarded. When customer
+activation is approved, create two new `veritas.accounts` records.
+Account1 and Evidium remain production test records. Each customer starts
+with one TPA administrator and one read-only analyst.
 
 ### Approval and verification
 
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | Resource ARNs and private TLS to the DocumentDB candidate are verified. Confirm the final runtime network and credential owner, provision the approved roles and bindings, and verify effective permissions. Confirm document retention, backups, recovery, and key ownership. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | Complete technical production readiness, including provisioning and verifying the approved DocumentDB network, roles and bindings. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |
@@ -537,5 +551,5 @@ If a pilot needs to be paused after activation, disable its intake and
 delivery, revoke unused invitations, and suspend the affected grants.
 Keep the account's records and audit history for reconciliation. Use the
 [rollback checklist](README.md#rollback) for changes to hosting or API
-routing. The [release blockers](README.md#release-blockers) track the
-remaining release gates.
+routing. Customer approvals are tracked in the
+[activation checks](README.md#customer-pilot-activation-checks).

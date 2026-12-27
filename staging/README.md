@@ -237,8 +237,10 @@ tracks approvals for live customer onboarding and routing.
 
 ## Production readiness checklist
 
-**The redesign release is on hold.** The production JWT hotfix and key rotation
-were completed on December 14, 2026. Hosted pre-release sign-in and Contract
+**Production can go live with zero users onboarded after the technical release gates are met.** Customer onboarding has separate activation checks.
+
+The production JWT hotfix and key rotation were completed on December 14,
+2026. Hosted pre-release sign-in and Contract
 Portal permissions passed with synthetic users on December 18 ET. The staging
 account workspace and the [isolated account-aware Chrome checks](#account-aware-pre-release-chrome-evidence)
 passed on December 19 ET. The [MongoDB-backed staging Chrome checks](#mongo-based-fixtures-in-staging-chrome)
@@ -315,12 +317,12 @@ The [production pilot workspace stack](#production-pilot-workspace-verification)
 created the verified DynamoDB table, private S3 bucket, KMS key and alias,
 and three empty Secrets Manager entries in `788082721267`, `us-east-1`.
 The [private DocumentDB TLS check](#private-documentdb-tls-verification)
-verified the candidate cluster from the pre-release verifier subnet.
+verified the approved cluster from the pre-release verifier subnet. Calvin
+approved the [production DocumentDB target and private network](production-pilot-proposal.md#approved-documentdb-target-and-private-network).
 The [release blockers](#release-blockers) include DocumentDB provisioning
-and runtime verification, customer confirmations, workspace wiring, audit
-inputs, AWS SES sending approval, and legacy SMTP credential rotation.
-The production claims registry, SFTP
-endpoints, and partner 999 preferences still need confirmation.
+and runtime verification, workspace wiring, audit inputs, and legacy SMTP
+credential rotation. Customer identities, mailboxes, and partner routing
+are tracked in the [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
 [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
 
@@ -887,6 +889,13 @@ unchanged.
   respectively. The approved IAM policy limits each private function to
   reading its matching secret ARN. All three entries remain empty.
   [Approved bindings and exact ARNs](production-pilot-proposal.md#approved-production-membership-secret-layout)
+- [x] **DocumentDB target and private network.** Approved
+  `docdb-2025-07-17-18-51-07` in VPC `vpc-0f2735e674ffda242`, with private
+  subnets `172.31.255.160/27` in `us-east-1a` and `172.31.255.192/27` in
+  `us-east-1b`. Approved the dedicated runtime and Secrets Manager endpoint
+  security groups, a single TCP `27017` database ingress rule from the
+  runtime group, and the endpoint-specific Secrets Manager URL.
+  [Approved network configuration](production-pilot-proposal.md#approved-documentdb-target-and-private-network)
 - [x] **Claims client IDs and SFTP folders.** Pilot A uses `f360-pilot-a` and
   pilot B uses `f360-pilot-b`. Both have approved, distinct SFTP intake,
   archive, and outbound paths. [Approved layout](production-pilot-proposal.md#approved-pilot-claims-routing)
@@ -901,8 +910,9 @@ unchanged.
   own inbox, archive, and outbound folders in isolated pre-release.
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
 
-Implement and verify these decisions on the production-configured candidate
-before activating the pilot.
+Verify production controls on the production-configured candidate with
+synthetic accounts. Apply the customer-specific decisions when activating
+each customer.
 [Approved details in the pilot proposal](production-pilot-proposal.md#approved-membership-and-provisioning)
 
 ### Pre-release staff provisioning
@@ -1068,65 +1078,45 @@ unchanged. Authentication and effective grants await provisioning.
 
 ### Release blockers
 
-- [ ] **Customer pilot account approval.** Select two new customer TPAs and
-  confirm each display name, business owner, named administrator, and
-  read-only analyst and their work mailboxes. Both pilots will start with
-  empty workspaces. Confirm a default account for any user assigned to both
-  pilots. Record the new production account IDs at provisioning and bind
-  them to `f360-pilot-a` and `f360-pilot-b`.
-  [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
-- [ ] **Production claims-engine registry and routing.** The approved client
-  IDs and SFTP folder layout passed the isolated pre-release rehearsal.
-  Confirm the authoritative production AWS account, region, and claims-engine
-  stack or S3 registry bucket. For each customer, confirm the SFTP endpoint
-  and Secrets Manager connection reference, including access to the approved
-  inbox, archive, and outbound paths. Confirm whether each partner expects
-  a 999 and set that client's `expect999` accordingly. Bind each new production
-  account ID to its approved client ID and rerun both routes with synthetic
-  837s on the production-configured candidate before enabling customer intake
-  or delivery.
-  [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
-  [Pilot SFTP results](#pre-release-pilot-sftp-verification)
+Use synthetic identities, claims, inboxes, and destinations for release
+verification. Production can launch with zero onboarded users. Customer
+onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
+
+- [ ] **DocumentDB provisioning owners, DBA access, window, and backup.**
+  Name the DBA, the credential and rotation owner, and the rollback owner.
+  Confirm the private DBA access path and the provisioning window. Decide
+  whether to take a pre-change snapshot or use the verified continuous
+  backup, which currently has one day of retention. Record restore evidence
+  and the recovery approach.
 - [ ] **Production DocumentDB provisioning and runtime verification.**
-  Confirm the final membership target, runtime subnets and security groups,
-  and credential and rotation owner. Configure the candidate handlers for
-  `veritas` and the approved production usernames. Provision the approved
-  resolver, invitation and role writer, and staff provisioner principals
-  and populate their three secrets. From each pilot function, verify private
-  TLS, exact-secret access, authentication, effective grants, and
-  account-scoped authorization.
+  Provision the approved target's private network and configure the
+  candidate handlers for `veritas` and the approved production usernames.
+  Provision the resolver, invitation and role writer, and staff provisioner
+  principals and populate their three secrets. From each pilot function,
+  verify private TLS, exact-secret access, authentication, effective grants,
+  and account-scoped authorization.
+  [Approved network](production-pilot-proposal.md#approved-documentdb-target-and-private-network) ·
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,
   private S3 bucket, and document key are provisioned and verified. Confirm
   document retention and backups, the recovery rehearsal, and the document
   key owner. Bind the workspace runtime with account-scoped access to the
-  verified stores and initialize empty workspaces for both confirmed customers.
-  [Verified resources](#production-pilot-workspace-verification)
-  On the production-configured candidate, repeat the Chrome checks for both
-  roles and verify server-side account isolation. Exercise group reads and
-  writes, invitations, role changes, claim and document linking, and private
-  downloads before enabling the workspace for customers.
+  verified stores. On the production-configured candidate, use two synthetic
+  accounts to verify empty workspaces in Chrome, server-side isolation,
+  group reads and writes, invitations, role changes, claim and document
+  linking, and private downloads.
+  [Verified resources](#production-pilot-workspace-verification) ·
   [Chrome workspace checks](#harbor-and-cedar-empty-workspace-chrome-check) ·
   [Hosted API rehearsal](#harbor-and-cedar-empty-workspace-verification) ·
   [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
-- [ ] **Production pilot mailbox approval and delivery.** Confirm the four
-  work mailboxes, one administrator and one analyst for each TPA. Confirm
-  the candidate uses the verified production sender in `us-east-1` and the
-  approved HTTPS signup origin. On the production-configured candidate,
-  verify receipt in the approved mailboxes and redeem the emailed links.
-  [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles) ·
-  [First-admin Chrome inbox rehearsal](#harbor-and-cedar-staff-provisioning-in-chrome) ·
-  [Chrome analyst signup rehearsal](#harbor-and-cedar-chrome-rehearsal)
-- [ ] **Production onboarding and permissions.** Connect the resolver,
+- [ ] **Production membership and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
-  account and grant stores. Confirm Calvin Eric's production staff user ID
-  and bind it to the separate account provisioner. Repeat account creation,
-  first-admin email delivery and signup, and account isolation on the
-  production-configured candidate. Verify the resolver reads the approved
-  grants for the active account. Recheck invitation expiry, single-use
-  redemption, per-account role changes, revocation, restoration, session
-  scope, cross-account denial, and staff restrictions for both roles. Confirm
-  authorized access to claims, files, groups, contracts, settings, and
+  account and grant stores. Use synthetic accounts and test inboxes to
+  rehearse staff provisioning, first-admin signup, account switching, and
+  role changes. Verify the resolver reads the approved grants for the active
+  account. Recheck invitation expiry and single-use redemption, revocation,
+  restoration, session scope, cross-account denial, and staff restrictions.
+  Verify role-scoped access to claims, files, groups, contracts, settings, and
   Analytics. Recheck default Contract Portal page access and account-data
   restrictions for people without an account.
   [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome) ·
@@ -1136,11 +1126,6 @@ unchanged. Authentication and effective grants await provisioning.
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
-- [ ] **AWS SES production sending access.** The sender and DNS are verified.
-  The approved reply is posted to case `179813363300745`, which shows
-  **Customer action completed**. Confirm AWS grants production sending in
-  `us-east-1` before the cutover.
-  [SES setup and support evidence](#production-ses-identity-and-sending-access)
 - [ ] **Production SMTP rotation and cutover approval.** Confirm the monitored
   Reply-To address, internal smoke mailbox, cutover window, deployment
   operator, rollback owner, and Microsoft mailbox administrator. Approve
@@ -1165,9 +1150,10 @@ unchanged. Authentication and effective grants await provisioning.
 - [ ] **Audit and decommissioning inputs.** Isolated pre-release passed
   default review and explicitly configured denials using synthetic NCCI
   procedure pairs and a synthetic billed-amount threshold. For the
-  production-configured candidate, confirm the approved NCCI edit data,
-  billed-amount thresholds, and client-specific audit actions. Verify
-  private review records and the returned 837 for both review and denial.
+  production-configured candidate, confirm the approved NCCI edit data
+  and default billed-amount thresholds. Use synthetic client overrides to
+  verify review and denial behavior in private review records and the
+  returned 837.
   Decommissioning feed work is deferred. The last staging review found
   zero feed mappings across ten client configurations. That gate still
   requires confirming the live index and its code, status flag, and
@@ -1179,11 +1165,10 @@ unchanged. Authentication and effective grants await provisioning.
   pricing, archiving, and HCP reconciliation. Chrome verified Employer
   Groups drops, account-scoped queues in Audit and Reprice, and downloads.
   Repeat the browser and processing checks on the production-configured
-  candidate with the approved client mappings. Exercise the configured SFTP
-  and Dropbox routes, read-only and cross-account API denials, and each
-  client's CSV and custom flat-file formats. Verify that originals reach the
-  configured archive, and that the returned 837, expected 999, and exception
-  report reach the assigned destinations.
+  candidate with synthetic client mappings, files, and SFTP and Dropbox
+  destinations. Exercise read-only and cross-account API denials and
+  representative CSV and custom flat-file formats. Verify original archiving
+  and delivery of the returned 837, expected 999, and exception report.
   [Chrome 837 smoke test](#pre-release-chrome-employer-groups-837-smoke-test) ·
   [Isolated 837 processing and delivery](#pre-release-837-pricing-reconciliation-and-delivery) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification) ·
@@ -1208,22 +1193,51 @@ unchanged. Authentication and effective grants await provisioning.
   [Java package verification](#pre-release-java-submissions-list-dependency-update) ·
   [Isolated claims workflow verification](#pre-release-837-pricing-reconciliation-and-delivery)
 
-- [ ] **Security evidence for the customer pilot.** Complete the
+- [ ] **Production security evidence.** Complete the
   [security release checks](#security-release-checks) on the
-  production-configured candidate and record the evidence before enabling
-  customer intake or making production control claims. The pre-release
-  middleware driver, frontend, and Java submissions-list dependency findings
-  are resolved. Both audits of the patched legacy API lockfile are clean.
+  production-configured candidate and record the evidence before release.
+  The pre-release middleware driver, frontend, and Java submissions-list
+  dependency findings are resolved. Both audits of the patched legacy API lockfile are clean.
   MFA and SSO, an attributable audit trail, and a complete restore rehearsal
   remain open. Verify the updated driver, API and frontend lockfiles, Java
   listing package, and supported Node.js runtime on the production-configured
   candidate. Rerun listing, pagination, and account isolation there with
-  the approved client mappings.
+  synthetic client mappings.
   [Pre-release security results](#pre-release-security-check-results) ·
   [Driver upgrade verification](#pre-release-mongodb-driver-upgrade) ·
   [Frontend verification](#pre-release-frontend-dependency-update) ·
   [Java listing verification](#pre-release-java-submissions-list-dependency-update) ·
   [Legacy API verification](#pre-release-legacy-api-dependency-update)
+
+### Customer pilot activation checks
+
+Complete these checks before activating the corresponding customer. Keep
+new customer invitations and customer-specific intake and delivery disabled
+until their checks pass.
+
+- [ ] **Customer accounts and staff.** Confirm the two TPAs and business
+  owners, named administrator and analyst for each account, their work
+  mailboxes, any shared user's default account, and Calvin Eric's production
+  staff user ID. Create each approved account with an empty workspace.
+  [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
+- [ ] **Invitation delivery.** The production sender and DNS are verified.
+  The approved reply is posted to AWS Support case `179813363300745`, which
+  shows **Customer action completed** in the last recorded check. Confirm
+  SES production sending access in `us-east-1` and the production sender
+  and HTTPS signup origin. Verify receipt and single-use redemption for
+  the approved administrator and analyst mailboxes before enabling routine
+  customer invitations.
+  [SES evidence](#production-ses-identity-and-sending-access) ·
+  [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles)
+- [ ] **Customer claims routing.** Confirm the authoritative production
+  claims-engine registry, each partner's SFTP endpoint and secret reference,
+  configured folder access, and `expect999` setting. Bind each new account
+  ID to its approved client ID (`f360-pilot-a` or `f360-pilot-b`). Confirm
+  customer-specific input formats and audit settings as applicable. Run
+  synthetic 837s through each mapped route before enabling customer intake
+  and outbound delivery.
+  [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing) ·
+  [Pilot SFTP results](#pre-release-pilot-sftp-verification)
 
 ### Security release checks
 
@@ -1242,8 +1256,8 @@ the evidence.
   contracts, settings, Analytics, and team records. Check that the
   production account provisioner and invitation writer use their approved
   distinct privileges.
-- [ ] **Claims and data protection.** Map each account's approved claims
-  client to its intake, storage, archive, and delivery destinations.
+- [ ] **Claims and data protection.** Map each synthetic account's claims
+  client to its test intake, storage, archive, and delivery destinations.
   Confirm encryption at rest and in transit for claim data, output files,
   and backups. Verify the returned 837, expected 999, and exception report
   reach only the assigned account's destination in the synthetic rehearsal.
@@ -1252,7 +1266,8 @@ the evidence.
   authorization denials, and claim or file access. Record actor, account,
   action, outcome, and time. Confirm log redaction, review who can read
   the logs, and record configured production retention and SIEM routing.
-  Reconcile retention with policy and the customer's requirements.
+  Verify retention against production policy. Confirm any customer-specific
+  retention requirements before activating that customer.
 - [ ] **Vulnerability management and change control.** Record the scanner,
   coverage, and cadence for the candidate's applicable infrastructure and
   dependencies. Verify how critical-patch deadlines are measured and how
@@ -1403,9 +1418,9 @@ Writer, and Provisioner.
 The temporary verifier was removed. Claims intake stayed disabled.
 Production was unchanged. The production-configured candidate still needs
 the patched artifact and release verification. The
-[remaining release blockers](#release-blockers) include the other dependency
-findings, identity and audit controls, backup and restore evidence, customer
-and mailbox approvals, and claims-engine routing.
+[remaining release blockers](#release-blockers) include dependency
+verification, identity and audit controls, recovery evidence, and the
+synthetic claims-routing rehearsal.
 
 #### Pre-release frontend dependency update
 
@@ -1441,7 +1456,7 @@ Production was unchanged. The frontend source is recorded in
 [redesign commit `d0df1cc`](https://github.com/cericVeritas/veritas-dashboard/commit/d0df1cca8cd0a65bab5769c18060287f0bace10e).
 The [release blockers](#release-blockers) cover production dependency and
 runtime verification, identity and audit controls, recovery evidence,
-customer and mailbox approvals, and claims-engine routing.
+and synthetic claims-routing verification.
 
 #### Pre-release Price Lookup verification
 
@@ -1468,8 +1483,8 @@ endpoint and secret reference together.
 
 Production was unchanged. The [release blockers](#release-blockers)
 remain open, including the production-configured pricing check,
-customer and mailbox approvals, claims-engine routing and delivery,
-legacy SMTP credential rotation, MFA and SSO,
+synthetic claims routing and delivery, legacy SMTP credential rotation,
+MFA and SSO,
 audit logging, and recovery evidence.
 
 #### Pre-release Java submissions-list dependency update
@@ -1862,12 +1877,13 @@ endpoint and independent credentials for each pilot. Each pilot used the
 Production pilot confirmations remain open for customer assignments, the
 authoritative registry, each production SFTP connection and folder access,
 and each partner's 999 preference.
-[Release blockers](#release-blockers)
+[Customer activation checks](#customer-pilot-activation-checks)
 
 ### Deployment
 
-- [ ] Close the release blockers and confirm the production hostname, pilot
-  accounts, release owner, and rollback owner.
+- [ ] Close the technical release blockers and confirm the production hostname,
+  release owner, and rollback owner. Customer accounts and user onboarding can
+  follow production go-live.
 - [ ] Before the SMTP cutover, confirm AWS granted SES production access,
   verify the approved sender and smoke mailbox, and confirm the scoped role,
   secret, live API baseline, and database transaction support. Match the
@@ -1881,9 +1897,10 @@ and each partner's 999 preference.
 - [ ] Rehearse deployment and rollback in staging. Validate tenant and contract
   migration, pricing feeds, backup restoration, and alerts for failures,
   throttling, and delayed delivery. Agree on operational thresholds.
-- [ ] After release approval, deploy the backend first, verify existing clients,
-  and deploy the production-configured frontend to Amplify `dev`. Enable the
-  redesigned workflow for the approved pilot accounts first.
+- [ ] After release approval, deploy the backend first, verify existing
+  production behavior, and deploy the production-configured frontend to
+  Amplify `dev`. Keep new customer workflows disabled until the applicable
+  [activation checks](#customer-pilot-activation-checks) pass.
 
 ### Verification
 
@@ -1891,15 +1908,15 @@ and each partner's 999 preference.
   HTTP 200 for all redesigned direct links, including Employer Groups and
   invitation signup. Verify default Contract Portal page access for a user
   without an account. Recheck account switching, page roles, scope, and rate
-  permissions across two distinct approved accounts with an administrator
-  and a read-only user.
-- [ ] On the production-configured candidate, confirm delivery to the
-  approved pilot mailboxes and redeem first-administrator and analyst
-  invitations for both approved accounts. Verify the customer-to-client
-  mappings and confirm the staff page is restricted to authorized staff.
-  Verify analyst write requests are denied by the API. Link an indexed claim
-  and upload, link, and download a private document in Employer Groups.
-  Verify that the second account's read, link, and download requests are denied.
+  permissions across two distinct synthetic accounts with administrator
+  and read-only identities.
+- [ ] On the production-configured candidate, use approved test inboxes
+  and redeem first-administrator and analyst invitations for synthetic
+  accounts. Verify synthetic account-to-client mappings and staff-only
+  access to the onboarding page. Verify analyst write requests are denied
+  by the API. Link a synthetic indexed claim and upload, link, and download
+  a test document in Employer Groups. Verify that the second account's
+  read, link, and download requests are denied.
 - [ ] Verify the candidate runs the scanned Java listing package. Check date
   and status filters, complete cursor pagination, and cross-account denial
   for both administrators and the read-only analyst.
@@ -1908,8 +1925,8 @@ and each partner's 999 preference.
   HCP reconciliation, existing HCP passthrough, 999 validation, and claim holds.
   [Pre-release 837 audit verification](#pre-release-837-audit-verification)
 - [ ] On the production-configured candidate, verify account-scoped browser
-  routing for 837s and the approved CSV and custom flat-file formats. Exercise
-  SFTP and Dropbox intake. Check archiving, every artifact destination, retries,
+  routing for synthetic 837s, CSVs, and custom flat files. Exercise synthetic
+  SFTP and Dropbox intake. Check archiving, artifact destinations, retries,
   and exclusion of held claims from the returned 837. Compare latency, memory,
   throttling, and queue age with the agreed thresholds.
   [Chrome 837 smoke test](#pre-release-chrome-employer-groups-837-smoke-test) ·

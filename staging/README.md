@@ -308,13 +308,14 @@ verified account-scoped Employer Groups and Team Members for both synthetic
 pilots. The [Chrome check](#harbor-and-cedar-empty-workspace-chrome-check)
 confirmed empty group lists, administrator controls, read-only restrictions,
 and account isolation for Harbor and Cedar.
-The [release blockers](#release-blockers) include production workspace storage
-and permissions, audit inputs, AWS SES sending approval, legacy SMTP credential
-rotation, customer and mailbox approvals, and verification on the
-production-configured candidate. Calvin Eric approved the
-[membership model, writer permissions, staff provisioner, and tested roles](#approved-production-onboarding-decisions),
-as well as the pilot client IDs and SFTP folder layout. The production
-registry, SFTP endpoints, and partner 999 preferences still need confirmation.
+Calvin Eric approved the dedicated DynamoDB table, private S3 bucket, and
+DocumentDB writer permissions for the two empty pilot workspaces.
+The [release blockers](#release-blockers) include production resource and
+customer confirmations, workspace wiring, audit inputs, AWS SES sending
+approval, legacy SMTP credential rotation, and verification on the
+production-configured candidate. The production claims registry, SFTP
+endpoints, and partner 999 preferences still need confirmation.
+[Approved onboarding decisions](#approved-production-onboarding-decisions) ·
 [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
 
 ### Staging evidence
@@ -850,10 +851,10 @@ unchanged.
 
 - [x] **Membership model.** Use `veritas.accounts` and `veritas.users` with
   `users.accountId[]` and active `users.accountGrants[]`.
-- [x] **Invitation and role writer.** Use a dedicated credential with read
-  access to `veritas.accounts` and read, insert, and update access to
-  `veritas.users` and `veritas.analystInvitations`. Require an administrator
-  grant in the active account for team writes.
+- [x] **Invitation and role writer.** Approved a dedicated DocumentDB
+  credential with `find` on `veritas.accounts` and `find`, `insert`, and
+  `update` on `veritas.users` and `veritas.analystInvitations`. Require an
+  administrator grant in the active account for team writes.
 - [x] **Staff provisioner.** Calvin Eric is approved to create the two pilot
   accounts and invite their first administrators once the customers are
   approved.
@@ -862,6 +863,10 @@ unchanged.
 - [x] **Initial workspace.** Both customer pilots will start with no employer
   groups, documents, or claim submissions.
   [Empty-workspace rehearsal](#harbor-and-cedar-empty-workspace-verification)
+- [x] **Production workspace storage design.** Approved a dedicated DynamoDB
+  table keyed by production account ID and a private S3 document bucket
+  with separate prefixes for `f360-pilot-a` and `f360-pilot-b`.
+  [Approved storage scope](production-pilot-proposal.md#approved-production-workspace-storage)
 - [x] **Claims client IDs and SFTP folders.** Pilot A uses `f360-pilot-a` and
   pilot B uses `f360-pilot-b`. Both have approved, distinct SFTP intake,
   archive, and outbound paths. [Approved layout](production-pilot-proposal.md#approved-pilot-claims-routing)
@@ -1024,11 +1029,15 @@ Production was unchanged.
   or delivery.
   [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
-- [ ] **Production Employer Groups and team data.** Connect group records,
-  covered lives, claims and document links, team memberships, and role changes
-  to account-scoped production storage and write permissions. Configure the
-  dedicated invitation and role writer with its approved database privileges.
-  Initialize empty workspaces for the two approved production accounts.
+- [ ] **Production Employer Groups and team data.** The DynamoDB table,
+  private S3 bucket, and DocumentDB writer scope are approved. Confirm the
+  production AWS account and region, table and bucket names and ARNs,
+  encryption, backup and retention settings, the private DocumentDB target
+  and network path, and the resolver, writer, and staff provisioner credential
+  references and function ARNs. Connect the approved stores and roles, then
+  initialize empty workspaces for the two confirmed customer accounts. Match
+  the newly provisioned account IDs to their approved client IDs.
+  [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
   On the production-configured candidate, repeat the Chrome checks for both
   roles and verify server-side account isolation. Exercise group reads and
   writes, invitations, role changes, claim and document linking, and private

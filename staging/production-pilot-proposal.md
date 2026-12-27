@@ -8,9 +8,12 @@ and that production has no onboarded users attached to an account. The
 [first customer pilot onboarding plan](#first-customer-pilot-onboarding-plan)
 starts with two new customer accounts. The
 [production readiness checklist](README.md#production-readiness-checklist)
-tracks the release gates. Calvin approved the client IDs and SFTP folder
-layout for both customer slots. The customer assignments, registry, SFTP
-endpoints, and 999 preferences are pending.
+tracks the release gates. Calvin approved empty starting workspaces, the
+dedicated DynamoDB table and private S3 bucket, the DocumentDB membership
+writer permissions, and the client IDs and SFTP layout for both slots.
+Production resource references, customer assignments, the claims registry,
+SFTP endpoints, and partner 999 preferences remain pending.
+[Approved workspace storage](#approved-production-workspace-storage) ·
 [Approved claims routing](#approved-pilot-claims-routing)
 
 ## Production verification on December 20, 2026 ET
@@ -95,18 +98,20 @@ gated by [release approval](README.md#release-blockers).
 Select two customer TPA accounts and confirm each account's display name and
 business owner. Once approved, provision the production account records,
 onboard the named users, and record each account's claims-engine mapping.
+Both pilots will start with zero employer groups, documents, and claim
+submissions.
 
-| Proposed pilot slot | Customer TPA and business owner | Production `accounts._id` | Initial memberships and scoped roles | Employer groups | Production claims-engine `clientId` |
+| Proposed pilot slot | Customer TPA and business owner | Production `accounts._id` | Initial memberships and scoped roles | Workspace at launch | Production claims-engine `clientId` |
 | --- | --- | --- | --- | --- | --- |
-| Customer pilot A | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | `f360-pilot-a` |
-| Customer pilot B | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Confirm initial groups or approve starting empty | `f360-pilot-b` |
+| Customer pilot A | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Approved empty | `f360-pilot-a` |
+| Customer pilot B | Pending selection | Pending provisioning | Name one administrator and one read-only analyst | Approved empty | `f360-pilot-b` |
 
 ### Approved membership and provisioning
 
 | Decision | Approved setup |
 | --- | --- |
 | Membership source | Use `veritas.accounts` and `veritas.users`. Match `users.accountId[]` to active `users.accountGrants[]`. Each grant records the account ID, active status, access level, and page roles. Honor `users.defaultAccountId` only for an active membership. |
-| Invitation and role writer | Use a dedicated service credential with read access to `veritas.accounts` and read, insert, and update access to `veritas.users` and `veritas.analystInvitations`. Team administrators can invite analysts and change grants only in their active account. |
+| Invitation and role writer | Approved custom DocumentDB role with `find` on `veritas.accounts` and `find`, `insert`, and `update` on `veritas.users` and `veritas.analystInvitations`. Use a dedicated service credential. The writer verifies that team administrators invite analysts and change grants only in their active account. |
 | Staff provisioner | Calvin Eric will create the two approved pilot accounts and invite their first administrators. Each TPA administrator can then invite and manage analysts in their own account. |
 | Page roles | Use the tested TPA administrator and read-only analyst grants below without exceptions. |
 
@@ -152,13 +157,32 @@ production grants for the selected account.
 
 ### Employer groups and claims-engine clients
 
-For each included employer group, supply its production `employerGroup._id`
-and display name and confirm its `accountId` matches the owning pilot account.
-Confirm the covered lives and whether existing claim and document links are
-in scope. For an account starting empty, confirm any new group names and
-covered lives to include once writes are approved. Where existing claims use
-an 837 subscriber group value for Analytics, confirm how that value maps to
-the employer group before using it for links or filters.
+#### Approved production workspace storage
+
+| Store | Approved scope |
+| --- | --- |
+| Dedicated DynamoDB workspace table | Partition on the new production `accounts._id` stored as `accountId`. Use `recordKey` as the sort key for group records, document metadata, and claim and document links. Limit runtime access to the two verified production partition keys. Use conditional writes for group edits and link creation. |
+| Dedicated private S3 document bucket | Store documents in `portal-documents/f360-pilot-a/` and `portal-documents/f360-pilot-b/`. Use encryption, versioning, Block Public Access, and TLS. Check the active account's ownership and group link before issuing a short-lived download URL. |
+
+The workspace API resolves the active account and mapped client from
+verified membership. Check group and document ownership before every read
+or write. Team membership and invitation records use the approved
+DocumentDB writer. Enable claim linking after confirming the authoritative
+production claims registry and index and verifying the submission's client
+ownership. [Empty-workspace Chrome results](README.md#harbor-and-cedar-empty-workspace-chrome-check)
+
+#### Pending production resource confirmations
+
+- [ ] Confirm the production AWS account and region, the exact DynamoDB
+  table and S3 bucket names and ARNs, and their encryption, backup, and
+  retention settings.
+- [ ] Confirm the private DocumentDB target and network path, the
+  Secrets Manager references for the separate resolver, writer, and
+  provisioner credentials, and the production function ARNs.
+- [ ] Confirm both customer TPAs and business owners, the named admin and
+  analyst and their work mailboxes for each, and Calvin Eric's production
+  staff user ID. After provisioning, bind each new production account ID
+  to its approved claims client ID to scope the storage and permissions.
 
 ### Approved pilot claims routing
 
@@ -352,11 +376,11 @@ using the approved production account grants and client mappings.
 Use the [verified candidate artifacts](#pilot-candidate-verification-on-december-21-2026-et)
 as the review baseline. Record the exact artifacts and configuration
 after connecting the approved production membership and claims-engine
-sources. Confirm private access to `veritas.accounts`, `veritas.users`, and
-`veritas.employerGroup` with the approved read-only credential for
-preflight checks. Provision the dedicated invitation and role writer with
-its approved scope, and verify group write access and staff account creation
-through their authorized paths.
+sources. Confirm private resolver access to `veritas.accounts` and
+`veritas.users`, verify the writer's collection grants, and wire the approved
+DynamoDB workspace table and S3 document bucket. Verify group writes and
+staff account creation through their authorized paths.
+[Pending production resource confirmations](#pending-production-resource-confirmations)
 
 ## First customer pilot onboarding plan
 
@@ -368,7 +392,8 @@ customer starts with one TPA administrator and one read-only analyst.
 
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
-| Customer accounts | Customer TPA name and business owner for each slot, plus initial employer groups and covered lives or approval to start empty |
+| Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
+| Workspace resources | Confirm the DynamoDB table, private S3 bucket, DocumentDB target and credential references, and AWS placement and resource ARNs. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |
@@ -386,9 +411,9 @@ to resolve account authority from the selected grant. Keep legacy
 
 1. **Create the account records.** Calvin Eric creates
    one record per approved customer and records the generated `accounts._id`
-   alongside its business owner. Create only the initial employer groups
-   in scope, using the new account ID as their parent. Confirm ownership
-   before linking any existing claim or document.
+   alongside its business owner. Verify that each new account's workspace
+   partition and document prefix are empty and that it has zero claim
+   submissions.
 2. **Register and verify routing.** The claims-engine owner assigns each
    new account its approved production `clientId` and records the registry
    configuration reference and version. Verify both client IDs resolve to

@@ -309,15 +309,17 @@ pilots. The [Chrome check](#harbor-and-cedar-empty-workspace-chrome-check)
 confirmed empty group lists, administrator controls, read-only restrictions,
 and account isolation for Harbor and Cedar.
 Calvin Eric approved the production resource names, encryption and recovery
-settings, and DocumentDB secret layout and writer permissions for both empty
-pilot workspaces.
+settings, and the resolver, writer, and provisioner grants and secret bindings
+for both empty pilot workspaces.
 The [production pilot workspace stack](#production-pilot-workspace-verification)
 created the verified DynamoDB table, private S3 bucket, KMS key and alias,
 and three empty Secrets Manager entries in `788082721267`, `us-east-1`.
-The [release blockers](#release-blockers) include DocumentDB and customer
-confirmations, workspace wiring, audit inputs, AWS SES sending approval,
-legacy SMTP credential rotation, and verification on the
-production-configured candidate. The production claims registry, SFTP
+The [private DocumentDB TLS check](#private-documentdb-tls-verification)
+verified the candidate cluster from the pre-release verifier subnet.
+The [release blockers](#release-blockers) include DocumentDB provisioning
+and runtime verification, customer confirmations, workspace wiring, audit
+inputs, AWS SES sending approval, and legacy SMTP credential rotation.
+The production claims registry, SFTP
 endpoints, and partner 999 preferences still need confirmation.
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
 [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
@@ -855,10 +857,13 @@ unchanged.
 
 - [x] **Membership model.** Use `veritas.accounts` and `veritas.users` with
   `users.accountId[]` and active `users.accountGrants[]`.
-- [x] **Invitation and role writer.** Approved a dedicated DocumentDB
-  credential with `find` on `veritas.accounts` and `find`, `insert`, and
-  `update` on `veritas.users` and `veritas.analystInvitations`. Require an
-  administrator grant in the active account for team writes.
+- [x] **DocumentDB grants.** The resolver can `find` accounts and users.
+  The invitation and role writer can `find` accounts and `find`, `insert`,
+  and `update` users and analyst invitations. The staff provisioner can
+  `find` and `insert` accounts. The approved roles apply to these
+  collections in `veritas`. Team writes require administrator authority
+  in the active account.
+  [Approved collection grants](production-pilot-proposal.md#approved-production-membership-secret-layout)
 - [x] **Staff provisioner.** Calvin Eric is approved to create the two pilot
   accounts and invite their first administrators once the customers are
   approved.
@@ -876,11 +881,12 @@ unchanged.
   `alias/fiducia360-production-pilot-documents`, and separate document
   prefixes for `f360-pilot-a` and `f360-pilot-b`.
   [Approved storage scope](production-pilot-proposal.md#approved-production-workspace-storage)
-- [x] **Production membership secret layout.** Approved separate resolver,
-  writer, and provisioner secrets under `fiducia360/production/pilot-membership/`
-  with `alias/aws/secretsmanager` and one credential binding per private
-  function.
-  [Approved secret names](production-pilot-proposal.md#approved-production-membership-secret-layout)
+- [x] **Production membership secret bindings.** Approved
+  `PILOT_MONGO_READER_SECRET`, `PILOT_MONGO_WRITER_SECRET`, and
+  `PILOT_MONGO_PROVISIONER_SECRET` for the resolver, writer, and provisioner
+  respectively. The approved IAM policy limits each private function to
+  reading its matching secret ARN. All three entries remain empty.
+  [Approved bindings and exact ARNs](production-pilot-proposal.md#approved-production-membership-secret-layout)
 - [x] **Claims client IDs and SFTP folders.** Pilot A uses `f360-pilot-a` and
   pilot B uses `f360-pilot-b`. Both have approved, distinct SFTP intake,
   archive, and outbound paths. [Approved layout](production-pilot-proposal.md#approved-pilot-claims-routing)
@@ -1048,6 +1054,18 @@ Existing production services and DocumentDB were unchanged.
 [Verified resource ARNs and stack](production-pilot-proposal.md#production-workspace-resource-verification) ·
 [Verified secret ARNs](production-pilot-proposal.md#approved-production-membership-secret-layout)
 
+### Private DocumentDB TLS verification
+
+- [x] On December 27, 2026 UTC, the temporary verifier in the private
+  pre-release subnet of VPC `vpc-0f2735e674ffda242` reached
+  `docdb-2025-07-17-18-51-07` on port `27017`. It negotiated TLS 1.3 and
+  verified the cluster hostname and AWS certificate chain.
+
+The probe used no database credentials and issued no queries. The verifier
+and its ZIP were removed. Existing production services and DocumentDB were
+unchanged. Authentication and effective grants await provisioning.
+[Private TLS evidence](production-pilot-proposal.md#private-documentdb-tls-verification)
+
 ### Release blockers
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs and
@@ -1069,13 +1087,14 @@ Existing production services and DocumentDB were unchanged.
   or delivery.
   [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
-- [ ] **Production DocumentDB target and runtime credentials.** Confirm
-  `docdb-2025-07-17-18-51-07` as the membership target, the private subnets and
-  security groups, TLS connectivity, and the credential and rotation owner.
-  Provision the approved resolver, invitation and role writer, and staff
-  provisioner principals. Populate the three empty secrets and verify each
-  function's secret binding, access to Secrets Manager, and effective
-  database grants.
+- [ ] **Production DocumentDB provisioning and runtime verification.**
+  Confirm the final membership target, runtime subnets and security groups,
+  and credential and rotation owner. Configure the candidate handlers for
+  `veritas` and the approved production usernames. Provision the approved
+  resolver, invitation and role writer, and staff provisioner principals
+  and populate their three secrets. From each pilot function, verify private
+  TLS, exact-secret access, authentication, effective grants, and
+  account-scoped authorization.
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,
   private S3 bucket, and document key are provisioned and verified. Confirm

@@ -310,6 +310,9 @@ confirmed empty group lists, administrator controls, read-only restrictions,
 and account isolation for Harbor and Cedar.
 Calvin Eric approved the dedicated DynamoDB table, private S3 bucket, and
 DocumentDB writer permissions for the two empty pilot workspaces.
+The [AWS inventory](production-pilot-proposal.md#production-workspace-resource-verification)
+verified existing production hosting in `788082721267` in `us-east-1` and
+identified `docdb-2025-07-17-18-51-07` as the DocumentDB candidate.
 The [release blockers](#release-blockers) include production resource and
 customer confirmations, workspace wiring, audit inputs, AWS SES sending
 approval, legacy SMTP credential rotation, and verification on the
@@ -1014,8 +1017,10 @@ Production was unchanged.
 
 - [ ] **Customer pilot account approval.** Select two new customer TPAs and
   confirm each display name, business owner, named administrator, and
-  read-only analyst. Both pilots will start with empty workspaces. Confirm a
-  default account for any user assigned to both pilots.
+  read-only analyst and their work mailboxes. Both pilots will start with
+  empty workspaces. Confirm a default account for any user assigned to both
+  pilots. Record the new production account IDs at provisioning and bind
+  them to `f360-pilot-a` and `f360-pilot-b`.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
 - [ ] **Production claims-engine registry and routing.** The approved client
   IDs and SFTP folder layout passed the isolated pre-release rehearsal.
@@ -1030,13 +1035,16 @@ Production was unchanged.
   [Approved layout and pending confirmations](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,
-  private S3 bucket, and DocumentDB writer scope are approved. Confirm the
-  production AWS account and region, table and bucket names and ARNs,
-  encryption, backup and retention settings, the private DocumentDB target
-  and network path, and the resolver, writer, and staff provisioner credential
-  references and function ARNs. Connect the approved stores and roles, then
-  initialize empty workspaces for the two confirmed customer accounts. Match
-  the newly provisioned account IDs to their approved client IDs.
+  private S3 bucket, and DocumentDB writer scope are approved. AWS verified
+  existing production hosting in account `788082721267`, region `us-east-1`.
+  Confirm pilot placement and the dedicated table and bucket names, ARNs,
+  encryption, backup, and retention settings. Confirm the DocumentDB candidate
+  `docdb-2025-07-17-18-51-07` and the private runtime path. Verify the three
+  production Secrets Manager ARNs for the resolver, writer, and staff
+  provisioner and their function bindings and grants. Connect the approved
+  stores and roles, then initialize empty workspaces for the two confirmed
+  customer accounts.
+  [Verified resources](production-pilot-proposal.md#production-workspace-resource-verification) ·
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
   On the production-configured candidate, repeat the Chrome checks for both
   roles and verify server-side account isolation. Exercise group reads and
@@ -1055,8 +1063,8 @@ Production was unchanged.
   [Chrome analyst signup rehearsal](#harbor-and-cedar-chrome-rehearsal)
 - [ ] **Production onboarding and permissions.** Connect the resolver,
   switcher, onboarding routes, and workspace to the approved production
-  account and grant stores. Configure the separate account provisioner and
-  bind Calvin Eric's production staff identity. Repeat account creation,
+  account and grant stores. Confirm Calvin Eric's production staff user ID
+  and bind it to the separate account provisioner. Repeat account creation,
   first-admin email delivery and signup, and account isolation on the
   production-configured candidate. Verify the resolver reads the approved
   grants for the active account. Recheck invitation expiry, single-use

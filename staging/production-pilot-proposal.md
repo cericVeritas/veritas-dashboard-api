@@ -11,9 +11,12 @@ starts with two new customer accounts. The
 tracks the release gates. Calvin approved empty starting workspaces, the
 dedicated DynamoDB table and private S3 bucket, the DocumentDB membership
 writer permissions, and the client IDs and SFTP layout for both slots.
-Production resource references, customer assignments, the claims registry,
-SFTP endpoints, and partner 999 preferences remain pending.
+AWS inventory verified that the existing production app is in account
+`788082721267`, region `us-east-1`. Pilot resource placement and references,
+customer assignments, the claims registry, SFTP endpoints, and partner 999
+preferences remain pending.
 [Approved workspace storage](#approved-production-workspace-storage) ·
+[Production resource verification](#production-workspace-resource-verification) ·
 [Approved claims routing](#approved-pilot-claims-routing)
 
 ## Production verification on December 20, 2026 ET
@@ -171,18 +174,30 @@ DocumentDB writer. Enable claim linking after confirming the authoritative
 production claims registry and index and verifying the submission's client
 ownership. [Empty-workspace Chrome results](README.md#harbor-and-cedar-empty-workspace-chrome-check)
 
+#### Production workspace resource verification
+
+| Resource | Verified AWS finding |
+| --- | --- |
+| Existing production hosting | The Fiducia360 Amplify app and `WebALB` are in account `788082721267`, region `us-east-1`. |
+| DynamoDB | The proposed `fiducia360-production-pilot-workspace` table was absent from the account inventory across all 17 enabled regions. The workspace tables identified are staging and pre-release. |
+| S3 | The account inventory included the private pre-release workspace bucket. A dedicated production pilot document bucket remains unverified. |
+| DocumentDB | The encrypted cluster `docdb-2025-07-17-18-51-07` is available in the existing production ALB's VPC. It is a candidate for the pilot membership store. |
+| Secrets Manager | `MongoDB-My7AOY` exists and is referenced by the earlier membership verification setup. The resolver, writer, and provisioner references verified in deployed configuration point to the isolated pre-release cluster. The three dedicated production runtime references remain unverified. |
+
 #### Pending production resource confirmations
 
-- [ ] Confirm the production AWS account and region, the exact DynamoDB
-  table and S3 bucket names and ARNs, and their encryption, backup, and
-  retention settings.
-- [ ] Confirm the private DocumentDB target and network path, the
-  Secrets Manager references for the separate resolver, writer, and
-  provisioner credentials, and the production function ARNs.
-- [ ] Confirm both customer TPAs and business owners, the named admin and
-  analyst and their work mailboxes for each, and Calvin Eric's production
-  staff user ID. After provisioning, bind each new production account ID
-  to its approved claims client ID to scope the storage and permissions.
+- [ ] Confirm the pilot workload placement and the exact DynamoDB table
+  and S3 bucket names and ARNs, plus their encryption, backup, and retention
+  settings.
+- [ ] Confirm `docdb-2025-07-17-18-51-07` as the pilot target and verify the
+  private runtime network path. Supply the three production Secrets Manager
+  ARNs for the separate resolver, writer, and staff provisioner credentials
+  and verify their function bindings and effective grants.
+- [ ] Confirm the TPA and business owner for each slot, the named
+  administrator and read-only analyst and their work mailboxes, and Calvin
+  Eric's production staff user ID. After provisioning, bind each new
+  `veritas.accounts._id` to its approved claims client ID to scope the
+  storage and permissions. [Customer approval table](#production-account-configuration-for-approval)
 
 ### Approved pilot claims routing
 
@@ -393,7 +408,7 @@ customer starts with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | Confirm the DynamoDB table, private S3 bucket, DocumentDB target and credential references, and AWS placement and resource ARNs. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | Confirm pilot placement, the DynamoDB table and private S3 bucket ARNs, the DocumentDB candidate and private path, and the three production credential references and function bindings. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

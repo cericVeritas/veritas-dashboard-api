@@ -12,18 +12,16 @@ tracks the release gates. Calvin approved empty starting workspaces, the
 dedicated DynamoDB table and private S3 bucket, the DocumentDB target and
 private network, the three grants and secret bindings, and the client IDs
 and SFTP layout for both slots. The pilot CloudFormation stack created the
-workspace resources and three empty Secrets Manager entries in account
+workspace resources and three Secrets Manager entries in account
 `788082721267`, region `us-east-1`. The
 [DocumentDB network stack](#approved-documentdb-target-and-private-network)
 deployed the verified private subnets, security groups, ingress rule, and
-Secrets Manager endpoint. The earlier
-[private TLS probe](#private-documentdb-tls-verification) used the pre-release
-verifier subnet. Calvin approved the
-[Session Manager path, December 28 window, and encrypted snapshot](#approved-documentdb-provisioning-plan).
-Calvin Eric is the production DBA and Secrets Manager owner. He will sign
-in to DocumentDB directly over the approved private path. Use synthetic
-accounts and claims for release verification. Customer invitations and
-customer-specific intake and delivery stay disabled until
+Secrets Manager endpoint. Calvin Eric, the production DBA and Secrets Manager
+owner, verified all three principals and their grants through the private
+Session Manager path. The three secrets have current versions, and the
+temporary relay was removed. Authentication from the pilot functions remains
+pending. Use synthetic accounts and claims for release verification.
+Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
 [Approved workspace storage](#approved-production-workspace-storage) ·
@@ -195,28 +193,32 @@ ownership. [Empty-workspace Chrome results](README.md#harbor-and-cedar-empty-wor
 
 #### Approved production membership secret layout
 
-Calvin Eric approved the collection grants and matching secret bindings
-for all three private functions. Create each dedicated user and its
-same-named custom role in the `admin` authentication database during
-provisioning. The roles grant the following actions in `veritas`.
+On December 28, 2026 UTC, Calvin Eric verified three dedicated users in the
+`admin` authentication database. Each user has only its same-named custom
+role. The verification matched the exact grants in `veritas` and confirmed
+that the custom roles inherit no other roles.
 
-| Runtime | Approved DocumentDB user and custom role | Approved collection grants |
+| Runtime | Verified DocumentDB user and custom role | Verified collection grants |
 | --- | --- | --- |
 | Membership resolver | `fiducia360_production_pilot_membership_resolver` | `find` on `veritas.accounts` and `veritas.users` |
 | Invitation and role writer | `fiducia360_production_pilot_membership_writer` | `find` on `veritas.accounts`. `find`, `insert`, and `update` on `veritas.users` and `veritas.analystInvitations`. |
 | Staff account provisioner | `fiducia360_production_pilot_account_provisioner` | `find` and `insert` on `veritas.accounts` |
 
-| Runtime | Approved environment binding | Verified Secrets Manager ARN | Versions |
-| --- | --- | --- | ---: |
-| Resolver | `PILOT_MONGO_READER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB` | 0 |
-| Invitation and role writer | `PILOT_MONGO_WRITER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/writer-ZZX9XG` | 0 |
-| Staff account provisioner | `PILOT_MONGO_PROVISIONER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/provisioner-vdb5nM` | 0 |
+| Runtime | Approved environment binding | Verified Secrets Manager ARN | Current version |
+| --- | --- | --- | --- |
+| Resolver | `PILOT_MONGO_READER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB` | `fiducia360-docdb-pilot-resolver-20261228-v1` |
+| Invitation and role writer | `PILOT_MONGO_WRITER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/writer-ZZX9XG` | `fiducia360-docdb-pilot-writer-20261228-v1` |
+| Staff account provisioner | `PILOT_MONGO_PROVISIONER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/provisioner-vdb5nM` | `fiducia360-docdb-pilot-provisioner-20261228-v1` |
 
-Each function's IAM role gets `secretsmanager:GetSecretValue` on its
-exact secret ARN. The three entries use `alias/aws/secretsmanager`.
-The application enforces active-account boundaries and restricts staff
-provisioning to Calvin Eric. Principal creation, credential population,
-and verification of each function binding are pending.
+AWS verification found one version per secret with only the `AWSCURRENT`
+label. The `AWSPENDING` labels were removed. Each secret contains its
+matching username, a dedicated password, and the database name `veritas`.
+All three entries use `alias/aws/secretsmanager`.
+
+Give each function's IAM role `secretsmanager:GetSecretValue` on its exact
+secret ARN. Runtime IAM role creation, secret bindings, and authentication
+from the pilot functions remain pending. The application enforces
+active-account boundaries and restricts staff provisioning to Calvin Eric.
 [DocumentDB collection-scoped roles](https://docs.aws.amazon.com/documentdb/latest/devguide/role_based_access_control.html)
 
 #### Production workspace resource verification
@@ -233,8 +235,8 @@ and DocumentDB were unchanged.
 | DynamoDB | `arn:aws:dynamodb:us-east-1:788082721267:table/fiducia360-production-pilot-workspace` is `ACTIVE` with `accountId` as the partition key and `recordKey` as the sort key. On-demand billing, encryption with `alias/aws/dynamodb`, deletion protection, and 35-day point-in-time recovery were verified. |
 | S3 | `arn:aws:s3:::fiducia360-prod-pilot-documents-788082721267-us-east-1` is private in `us-east-1`. All public access blocks, bucket-owner-enforced ownership, versioning, TLS-only access, default SSE-KMS with the dedicated key, and S3 Bucket Keys were verified. |
 | KMS | `arn:aws:kms:us-east-1:788082721267:key/0667a28c-614b-44fe-a5f7-cbb7abc5cda8` is enabled. `alias/fiducia360-production-pilot-documents` resolves to that key, and automatic rotation is enabled. |
-| Secrets Manager | The [resolver, writer, and provisioner entries](#approved-production-membership-secret-layout) each have zero versions. |
-| DocumentDB | Calvin approved the encrypted cluster `docdb-2025-07-17-18-51-07` as the production membership target. The [production pilot network](#approved-documentdb-target-and-private-network) is deployed and verified in AWS. The previous TLS probe used the pre-release verifier subnet. TLS, authentication, and effective grants from the production pilot functions remain pending. |
+| Secrets Manager | The [resolver, writer, and provisioner entries](#approved-production-membership-secret-layout) each have one verified `AWSCURRENT` version. |
+| DocumentDB | The encrypted cluster `docdb-2025-07-17-18-51-07` is the approved production membership target and remained available after provisioning. The three principal grants and the [production pilot network](#approved-documentdb-target-and-private-network) are verified. TLS, authentication, and effective grants from the production pilot functions remain pending. |
 
 #### Private DocumentDB TLS verification
 
@@ -262,39 +264,46 @@ network in VPC `vpc-0f2735e674ffda242` in account `788082721267`, region
 | DocumentDB ingress | `sgr-07d263a0ae4a53d73` allows TCP `27017` on `mongo` (`sg-0a466756cc1593e99`) only from the pilot runtime group. Existing database rules and attachments were preserved, and the cluster remained available. |
 | Secrets Manager endpoint | Interface endpoint `vpce-018e746480afdacdc` is `available` with a private interface in each subnet. Private DNS is disabled. Set `PILOT_MONGO_SECRETS_ENDPOINT` to `https://vpce-018e746480afdacdc-y1xfv2s6.secretsmanager.us-east-1.vpce.amazonaws.com`. The endpoint policy limits each planned role to reading its matching secret ARN. |
 
-The three membership secrets still have zero versions. The pre-release
-endpoint and existing production services were unchanged.
+The private pilot endpoint remained available, and the runtime ingress rule
+was preserved after the temporary DBA relay was removed.
 
 #### Approved DocumentDB provisioning plan
 
-| Decision | Approved plan |
+| Decision | Verified result |
 | --- | --- |
-| Production DBA and sign-in | Calvin Eric will provision the three approved principals and sign in to DocumentDB directly through the private Session Manager path using his own DBA credentials. |
-| Secrets Manager owner | Calvin Eric owns storage and rotation of the three pilot service credentials. |
-| Private DBA access | Use a temporary AWS Systems Manager Session Manager host in `subnet-0829553e6b003284c` (`us-east-1a`). Use private `ssm` and `ssmmessages` interface endpoints and a dedicated DBA security group. Add one temporary TCP `27017` rule to the DocumentDB group from the DBA group. Validate the cluster hostname and CA over TLS, and remove the temporary host and access after verification. |
-| Provisioning window | Monday, December 28, 2026, 8:00–9:30 p.m. ET (December 29, 01:00–02:30 UTC), after the configured automated backup window. |
-| Backup | Take an encrypted manual snapshot of `docdb-2025-07-17-18-51-07` and verify it is `available` before creating any of the three principals. Record the snapshot ID and recovery approach. The existing continuous backup has one day of retention. |
+| Production DBA and sign-in | Calvin Eric authenticated through private Session Manager. The preflight confirmed the expected cluster, its primary writer, DBA privileges, and zero user or role name collisions. |
+| Secrets Manager owner | Calvin Eric owns storage and rotation of the three pilot service credentials. The [verified secret versions](#approved-production-membership-secret-layout) are current. |
+| Private DBA access | Change set `pilot-documentdb-dba-review-20261228t015933` deployed the temporary relay in `subnet-0829553e6b003284c` (`us-east-1a`) with dedicated Session Manager endpoints and database ingress. |
+| Provisioning window | Calvin moved the scheduled window to immediate execution. Provisioning took place on December 28, 2026 UTC. |
+| Backup | The encrypted manual snapshot `fiducia360-pilot-dba-prechange-20261228t023145` was verified `available` before provisioning and was retained. The existing continuous backup has one day of retention. |
 
-The temporary DBA path and manual snapshot await provisioning. Calvin Eric
-approved the plan and is the proposed rollback decision owner. As DBA, he
-would execute any rollback by revoking the newly provisioned access. Restore
-to a separate cluster if a restore is required.
+The temporary stack `fiducia360-production-pilot-documentdb-dba` reached
+`DELETE_COMPLETE` after provisioning. AWS verified deletion of all ten
+resources, including termination of relay `i-03c04000e19e040f1` and removal
+of the temporary database ingress rule `sgr-05468fb116f525e9c` and Session
+Manager endpoints `vpce-073e9fe92f9ac19ae` and `vpce-0f24f5cf075b790e1`.
+The cluster, permanent pilot endpoint, encrypted snapshot, and all three
+current secret versions remained available.
+
+Under the approved rollback plan, Calvin Eric would revoke the provisioned
+access as DBA. Restore to a separate cluster if recovery requires the
+snapshot.
 
 #### Pending production resource confirmations
 
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Verify account-scoped access to the
   provisioned table, bucket, and key on the production-configured candidate.
-- [ ] Verify the temporary DBA path, Calvin's authenticated DBA access, and
-  the encrypted snapshot before creating the principals in the approved
-  window. Configure the candidate handlers for `veritas`, the
-  approved usernames, and the verified subnets, runtime group, and
-  endpoint. Create the three approved principals and populate their
-  secrets. From each pilot function, verify private TLS on the new network,
-  access to its bound secret, authentication, and effective grants.
-  Verify allowed operations and cross-account denials with synthetic accounts.
+- [ ] **Pilot runtime authentication.** Configure the candidate handlers for
+  `veritas` and the three users in the `admin` authentication database.
+  Bind each runtime IAM role to its matching secret ARN and use the verified
+  private subnets, runtime security group, and Secrets Manager endpoint.
+  From each function, verify TLS with certificate and hostname validation,
+  access to its exact secret, DocumentDB authentication, and effective
+  grants. Verify allowed operations and cross-account denials with synthetic
+  accounts.
   [Current connection settings](pilotMongoMembership.cjs#L5) ·
-  [Approved grants and bindings](#approved-production-membership-secret-layout)
+  [Verified grants and approved runtime bindings](#approved-production-membership-secret-layout)
 
 ### Approved pilot claims routing
 
@@ -507,7 +516,7 @@ with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | The DocumentDB network is provisioned and verified. Complete technical readiness by creating the principals, populating the three secret entries, and verifying the runtime connections and permissions. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | The DocumentDB network, principals, grants, and current secret versions are verified. Complete technical readiness by binding and authenticating the pilot runtimes and verifying their permissions. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

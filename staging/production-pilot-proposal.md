@@ -18,10 +18,12 @@ workspace resources and three empty Secrets Manager entries in account
 deployed the verified private subnets, security groups, ingress rule, and
 Secrets Manager endpoint. The earlier
 [private TLS probe](#private-documentdb-tls-verification) used the pre-release
-verifier subnet. Owners, private DBA access, the DocumentDB provisioning
-window, and the backup decision remain open. Use synthetic accounts and
-claims for release verification. Customer invitations and customer-specific
-intake and delivery stay disabled until
+verifier subnet. Calvin approved the
+[Session Manager path, December 28 window, and encrypted snapshot](#approved-documentdb-provisioning-plan).
+Calvin Eric is the production DBA and Secrets Manager owner. He will sign
+in to DocumentDB directly over the approved private path. Use synthetic
+accounts and claims for release verification. Customer invitations and
+customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
 [Approved workspace storage](#approved-production-workspace-storage) ·
@@ -263,24 +265,34 @@ network in VPC `vpc-0f2735e674ffda242` in account `788082721267`, region
 The three membership secrets still have zero versions. The pre-release
 endpoint and existing production services were unchanged.
 
+#### Approved DocumentDB provisioning plan
+
+| Decision | Approved plan |
+| --- | --- |
+| Production DBA and sign-in | Calvin Eric will provision the three approved principals and sign in to DocumentDB directly through the private Session Manager path using his own DBA credentials. |
+| Secrets Manager owner | Calvin Eric owns storage and rotation of the three pilot service credentials. |
+| Private DBA access | Use a temporary AWS Systems Manager Session Manager host in `subnet-0829553e6b003284c` (`us-east-1a`). Use private `ssm` and `ssmmessages` interface endpoints and a dedicated DBA security group. Add one temporary TCP `27017` rule to the DocumentDB group from the DBA group. Validate the cluster hostname and CA over TLS, and remove the temporary host and access after verification. |
+| Provisioning window | Monday, December 28, 2026, 8:00–9:30 p.m. ET (December 29, 01:00–02:30 UTC), after the configured automated backup window. |
+| Backup | Take an encrypted manual snapshot of `docdb-2025-07-17-18-51-07` and verify it is `available` before creating any of the three principals. Record the snapshot ID and recovery approach. The existing continuous backup has one day of retention. |
+
+The temporary DBA path and manual snapshot await provisioning. Calvin Eric
+approved the plan and is the proposed rollback decision owner. As DBA, he
+would execute any rollback by revoking the newly provisioned access. Restore
+to a separate cluster if a restore is required.
+
 #### Pending production resource confirmations
 
-- [ ] Name the DBA, database credential and rotation owner, and rollback
-  owner. Approve the private DBA access path and the window for creating
-  the DocumentDB principals and populating their secrets.
-- [ ] Decide whether to take a DocumentDB snapshot before creating the
-  principals or use the verified continuous backup, which has one day of
-  retention. Record restore evidence and the recovery approach.
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Verify account-scoped access to the
   provisioned table, bucket, and key on the production-configured candidate.
-- [ ] Configure the candidate handlers for `veritas`, the approved
-  usernames, and the verified subnets, runtime group, and endpoint. Create
-  the three approved
-  principals and populate their secrets in the provisioning window. From
-  each pilot function, verify private TLS on the new network, access to
-  its bound secret, authentication, and effective grants. Verify allowed
-  operations and cross-account denials with synthetic accounts.
+- [ ] Verify the temporary DBA path, Calvin's authenticated DBA access, and
+  the encrypted snapshot before creating the principals in the approved
+  window. Configure the candidate handlers for `veritas`, the
+  approved usernames, and the verified subnets, runtime group, and
+  endpoint. Create the three approved principals and populate their
+  secrets. From each pilot function, verify private TLS on the new network,
+  access to its bound secret, authentication, and effective grants.
+  Verify allowed operations and cross-account denials with synthetic accounts.
   [Current connection settings](pilotMongoMembership.cjs#L5) ·
   [Approved grants and bindings](#approved-production-membership-secret-layout)
 

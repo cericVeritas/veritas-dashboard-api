@@ -320,10 +320,13 @@ The [production DocumentDB network](#production-documentdb-network-verification)
 is deployed and verified in AWS, including its private subnets, security
 groups, ingress rule, and Secrets Manager endpoint. The earlier
 [private TLS check](#private-documentdb-tls-verification) used the pre-release
-verifier subnet. The [release blockers](#release-blockers) include
-DocumentDB provisioning decisions, credential setup and runtime
-verification, workspace wiring, audit inputs, and legacy SMTP credential
-rotation. Customer identities, mailboxes, and partner routing are tracked in the [customer pilot activation checks](#customer-pilot-activation-checks).
+verifier subnet. The [approved DocumentDB provisioning plan](#approved-documentdb-provisioning-plan)
+records the Session Manager path, December 28 window, and encrypted snapshot.
+Calvin Eric is the production DBA and Secrets Manager owner. He will sign
+in to DocumentDB directly through the private path. The
+[release blockers](#release-blockers) still include DocumentDB provisioning
+and runtime verification, workspace wiring, audit inputs, and legacy SMTP
+credential rotation. Customer identities, mailboxes, and partner routing are tracked in the [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
 [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
 
@@ -1103,26 +1106,41 @@ The cluster remained available, and existing production services were
 unchanged. Runtime TLS and authentication on the new network await
 provisioning of the pilot functions and principals.
 
+### Approved DocumentDB provisioning plan
+
+- [x] **Owners and sign-in.** Calvin Eric is the production DBA and owns
+  storage and rotation of the three pilot service credentials in Secrets
+  Manager. He will sign in to DocumentDB interactively through the approved
+  private Session Manager path using his own credentials.
+- [x] **Private DBA access.** Use a temporary Session Manager host in
+  `subnet-0829553e6b003284c` (`us-east-1a`), private `ssm` and `ssmmessages`
+  endpoints, and a dedicated DBA security group. Allow TCP `27017` from
+  that group to DocumentDB for the window. Verify the cluster hostname and
+  CA over TLS and remove the temporary access after verification.
+- [x] **Window.** Monday, December 28, 2026, 8:00–9:30 p.m. ET
+  (December 29, 01:00–02:30 UTC).
+- [x] **Backup decision.** Take an encrypted manual snapshot and verify it
+  is `available` before creating the principals. Record the snapshot ID
+  and recovery approach.
+
+[Approved plan and rollback](production-pilot-proposal.md#approved-documentdb-provisioning-plan)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **DocumentDB provisioning owners, DBA access, window, and backup.**
-  Name the DBA, the credential and rotation owner, and the rollback owner.
-  Approve the private DBA access path and the window for creating the
-  principals and populating their secrets. Decide whether to take a
-  DocumentDB snapshot before creating the principals or use the verified
-  continuous backup, which has one day of retention. Record restore evidence
-  and the recovery approach.
 - [ ] **Production DocumentDB credentials and runtime verification.**
-  Configure the candidate handlers for `veritas`, the approved production
-  usernames, and the verified subnets, runtime group, and Secrets Manager
-  endpoint. Create the resolver, invitation and role writer, and staff provisioner principals and
-  populate their three secrets. From each pilot function, verify private TLS
-  on the new network, exact-secret access, authentication, effective grants,
-  and account-scoped authorization.
+  During the approved window, verify the temporary DBA path, Calvin's
+  authenticated DBA access, and the encrypted snapshot before creating
+  the principals. Configure the candidate handlers for `veritas`, the approved
+  production usernames, and the verified subnets, runtime group, and
+  Secrets Manager endpoint. Create the resolver, invitation and role writer,
+  and staff provisioner principals and populate their three secrets.
+  From each pilot function, verify private TLS on the new network,
+  exact-secret access, authentication, effective grants, and account-scoped
+  authorization.
   [Verified network](#production-documentdb-network-verification) ·
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,

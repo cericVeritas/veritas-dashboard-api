@@ -329,11 +329,13 @@ and the [private production DocumentDB rehearsal](#production-documentdb-write-a
 The [hosted Chrome review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 verified team, group, claim, and document isolation against the approved
 stores. Independent cleanup checks found zero fixtures or probes. The
-[Contract Portal fixture fix](#contract-portal-fixture-fix-and-local-chrome-retest)
-passed in local Chrome for both accounts. The [release blockers](#release-blockers)
-include the hosted Contract Portal retest, final release verification,
-production-configured pricing and claims checks, security sign-off, SMTP
-credential rotation, and deployment and rollback.
+[hosted Contract Portal retest](#hosted-contract-portal-retest-and-cleanup)
+verified the `appliesTo` fix and contract isolation for both accounts.
+Compass and AWS checks confirmed zero fixtures after cleanup. The
+[release blockers](#release-blockers) include final artifact and production
+route verification, production-configured pricing and claims checks,
+security sign-off, SMTP cutover and credential rotation, and deployment
+and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
 [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1291,11 +1293,11 @@ run `f360-hosted-20261228-01`.
   markers for either account. Compass removed two accounts, five users,
   and four invitations. An independent read at 21:15:27 UTC confirmed zero
   fixture and probe records in DocumentDB.
-- [ ] **Contract table rendering on the hosted run.** Chrome received only
-  the active account's contract, and the API denied foreign contracts. The
-  original synthetic response lacked `appliesTo`, causing the table renderer
-  to fail for both accounts. The revised bundle passed the local Chrome
-  retest below.
+- [x] **Contract table rendering on the revised hosted bundle.** The
+  original hosted response omitted `appliesTo`, which broke table rendering.
+  The revised bundle passed the
+  [hosted Chrome retest](#hosted-contract-portal-retest-and-cleanup) for both
+  accounts.
 
 The review used synthetic claims and contracts and a simulated inbox. See
 the release blockers for the final artifact, live mail, and claims workflow.
@@ -1311,11 +1313,32 @@ the release blockers for the final artifact, live mail, and claims workflow.
   row and Cedar B rendered one Provider row. Neither account saw the other's
   row, and direct requests for the foreign contract returned HTTP `404` in
   both directions. Neither table reported a browser error.
-- [ ] **Hosted Chrome retest.** Approve and deploy the revised bundle to a
-  temporary hosted review origin. Recheck the account labels, own-account
-  rows, and foreign-contract denials through the hosted API.
 
-[Revised bundle and retest scope](production-pilot-proposal.md#contract-portal-fixture-fix-and-local-chrome-retest)
+[Revised bundle and local retest](production-pilot-proposal.md#contract-portal-fixture-fix-and-local-chrome-retest)
+
+### Hosted Contract Portal retest and cleanup
+
+Verified December 28, 2026 UTC using change set
+`hosted-contract-compass-20261228t221532` and the pinned
+`candidate-applies-to.zip` bundle.
+
+- [x] **Hosted Chrome rendering and account isolation.** Harbor A saw one
+  Member contract at $125.05. Cedar B saw one Provider contract at 165% of
+  billed charges. Each own-contract request returned HTTP `200`. The other
+  account's row was absent, and direct requests for it returned HTTP `404`
+  in both directions. Neither analyst saw rate-editing controls, and neither
+  page reported an error.
+- [x] **Zero-fixture cleanup.** The existing MongoDB Compass session on the
+  approved primary removed the exact two synthetic accounts, four users,
+  and four invitations. An independent Compass read verified zero fixture
+  and probe records. Both scoped workspace partitions and document prefixes
+  had zero DynamoDB rows, S3 object versions, or delete markers.
+  CloudFormation confirmed all 16 temporary resources were deleted.
+
+The review used synthetic contracts and the temporary test inbox. Recheck
+the production-configured contract response and rate permissions on the
+final release artifact.
+[Hosted run and cleanup details](production-pilot-proposal.md#hosted-contract-portal-retest-and-cleanup)
 
 ### Release blockers
 
@@ -1323,11 +1346,13 @@ Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Hosted Contract Portal retest.** The fixture fix passed in local
-  Chrome. On the approved hosted bundle, verify that both account views
-  render the correct `appliesTo` labels and reject foreign contract IDs.
-  Confirm admin and analyst rate permissions on the final release artifact.
-  [Local retest evidence](#contract-portal-fixture-fix-and-local-chrome-retest)
+- [ ] **Final Contract Portal response and rate permissions.** The temporary
+  hosted Chrome retest passed. On the final release artifact, verify that
+  the production-configured response includes `appliesTo` and the rate
+  fields, both accounts render their own contracts, and direct requests for
+  foreign contracts are denied. Verify administrator and analyst rate
+  permissions in the UI and API.
+  [Hosted retest evidence](#hosted-contract-portal-retest-and-cleanup)
 - [ ] **Production Employer Groups and team data.** The temporary hosted
   review passed account-scoped workspace operations and private downloads
   against the approved DynamoDB and S3 resources. Confirm document
@@ -2141,18 +2166,21 @@ and each partner's 999 preference.
   a test document in Employer Groups. Verify that the second account's
   read, link, and download requests are denied.
   [Hosted review evidence](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
-- [ ] Rerun the local Contract Portal checks on the hosted candidate. Confirm
-  the production-configured response includes `appliesTo`, both accounts
-  render valid rows in Chrome, and foreign contracts are denied. Verify rate
-  controls on the final release artifact.
-  [Contract Portal retest evidence](#contract-portal-fixture-fix-and-local-chrome-retest)
+- [ ] Repeat the hosted Contract Portal checks on the final release artifact
+  and production-configured origin. Verify `appliesTo` and rate fields,
+  scoped rendering, and foreign-contract denial. Verify administrator rate
+  changes and analyst write denials using synthetic accounts.
+  [Hosted Contract Portal retest evidence](#hosted-contract-portal-retest-and-cleanup)
 - [ ] Verify the candidate runs the scanned Java listing package. Check date
   and status filters, complete cursor pagination, and cross-account denial
   for both administrators and the read-only analyst.
 - [ ] Run synthetic Professional and Institutional 837s. Check pricing-source
-  selection, fallback, contract precedence, audit and decommissioning outcomes,
-  HCP reconciliation, existing HCP passthrough, 999 validation, and claim holds.
-  [Pre-release 837 audit verification](#pre-release-837-audit-verification)
+  selection, fallback, contract precedence, audit outcomes, HCP reconciliation,
+  existing HCP passthrough, 999 validation, and claim holds. Verify
+  decommissioning outcomes before activating the deferred rule for customer
+  claims.
+  [Pre-release 837 audit verification](#pre-release-837-audit-verification) ·
+  [Customer pilot activation checks](#customer-pilot-activation-checks)
 - [ ] On the production-configured candidate, verify account-scoped browser
   routing for synthetic 837s, CSVs, and custom flat files. Exercise synthetic
   SFTP and Dropbox intake. Check archiving, artifact destinations, retries,

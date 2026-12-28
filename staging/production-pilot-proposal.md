@@ -28,10 +28,10 @@ and Compass independently confirmed zero remaining fixtures or probes.
 The [hosted Chrome review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 then verified Harbor A and Cedar B isolation using the approved DocumentDB,
 DynamoDB, and S3 bindings. Cleanup was verified at zero across all three
-stores. The [Contract Portal fixture fix](#contract-portal-fixture-fix-and-local-chrome-retest)
-passed for both accounts on the isolated local host. The revised bundle
-still needs a hosted Chrome retest and the final release artifact still
-needs the [remaining go-live checks](README.md#release-blockers).
+stores. The [hosted Contract Portal retest](#hosted-contract-portal-retest-and-cleanup)
+confirmed the `appliesTo` fix, both accounts' contract isolation, and zero
+fixtures after cleanup. The final release artifact still needs the
+[remaining go-live checks](README.md#release-blockers).
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -428,18 +428,43 @@ isolated local host using only synthetic identities.
 
 Neither table raised a rendering error. The revised `candidate-applies-to.zip`
 has SHA-256 `7f9678c2744f011baceb22547c09c100f5ecb02ddb5d690f176ef2f4120bff45`. The original approved bundle remains available for
-comparison. The revised bundle still needs a hosted Chrome retest.
-[Retest status](README.md#contract-portal-fixture-fix-and-local-chrome-retest)
+comparison. The same revised bundle passed the hosted retest below.
+[Local Chrome evidence](README.md#contract-portal-fixture-fix-and-local-chrome-retest)
+
+#### Hosted Contract Portal retest and cleanup
+
+On December 28, 2026 UTC, change set
+`hosted-contract-compass-20261228t221532` deployed the revised ZIP to the
+temporary same-origin review. The hosted fixture response included the
+canonical contract ID, `appliesTo`, and rate fields. The two analyst
+sessions ran in Chrome `159.0.8154.59`.
+
+| Account | Rendered contract | Account isolation |
+| --- | --- | --- |
+| Harbor A | One Member contract at $125.05. | Own contract returned HTTP `200`. Cedar B's row was absent, and its contract returned HTTP `404`. |
+| Cedar B | One Provider contract at 165% of billed charges. | Own contract returned HTTP `200`. Harbor A's row was absent, and its contract returned HTTP `404`. |
+
+Both analyst views had zero rate-editing controls and zero page errors.
+Using the existing MongoDB Compass session connected to the approved
+DocumentDB primary, cleanup matched and removed two accounts, four users,
+and four invitations. A fresh Compass check found zero accounts, users,
+invitations, or probe records for the run. The two scoped DynamoDB partitions
+and S3 prefixes had zero rows, object versions, or delete markers.
+CloudFormation confirmed deletion of all 16 temporary resources. Existing
+production services and customer data were unchanged.
+
+The hosted review exercised synthetic contracts and test-inbox signup.
+[Hosted checklist evidence](README.md#hosted-contract-portal-retest-and-cleanup)
 
 #### Pending production resource confirmations
 
 - [ ] Wire the reviewed membership and workspace bindings into the final
   release artifact and verify sign-in, signup, switching, scoped permissions,
   and same-origin direct links on the intended production route.
-- [ ] Retest the revised Contract Portal fixture bundle on the approved
-  hosted review route. Verify same-origin requests, both contract labels,
-  account-scoped rendering, and foreign-contract denial in Chrome. Verify
-  admin and analyst rate permissions on the final release artifact.
+- [ ] On the final release artifact, verify the production-configured
+  Contract Portal response supplies `appliesTo` and the rate fields. Confirm
+  both contract labels render in Chrome, foreign contracts are denied, and
+  the UI and API enforce administrator and analyst rate permissions.
   [Contract Portal release check](README.md#release-blockers)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
@@ -638,6 +663,8 @@ verified separate-origin hosting and two-account isolation with synthetic
 records. The [hosted production-configured review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 verified those routes against the approved stores, including default
 Contract Portal access without an account and denial of account data.
+The [hosted Contract Portal retest](#hosted-contract-portal-retest-and-cleanup)
+verified the corrected response and both directions of contract isolation.
 
 Pin the final frontend, middleware, workspace bindings, and claims workflow
 configuration. Use the hosted review as regression evidence and rerun the

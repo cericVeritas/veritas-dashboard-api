@@ -21,8 +21,10 @@ owner, verified all three principals and their grants through the private
 Session Manager path. The three secrets have current versions, and the
 temporary relay was removed. The three pilot Lambdas passed live private
 TLS, DocumentDB authentication, and read-permission checks using their exact
-secret bindings. Application writes and account isolation remain release
-checks. Use synthetic accounts and claims for release verification.
+secret bindings. Both synthetic accounts passed the isolated pre-release
+write and account isolation rehearsal. Application writes and account
+isolation on the production-configured candidate remain release checks.
+Use synthetic accounts and claims for release verification.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -322,19 +324,76 @@ Under the approved rollback plan, Calvin Eric would revoke the provisioned
 access as DBA. Restore to a separate cluster if recovery requires the
 snapshot.
 
+#### Pre-release DocumentDB write and account isolation rehearsal
+
+On December 28, 2026 UTC, Harbor A and Cedar B passed run
+`f360-dbverify-20261228-01` on the isolated `fiducia360-pre-release-pilot`
+DocumentDB 8.0 cluster. The rehearsal used a disposable database with the
+approved resolver, writer, and provisioner grants. The provisioner created
+both accounts. The writer created and updated fixture users, invitations,
+and analyst grants. All 26 expected database permission denials passed.
+
+The 85 application checks covered first-admin and analyst signup, read-only
+restrictions, revoked sessions, account switching, and cross-account denials
+for teams, groups, claims, file URL access, and contracts. The app used a
+private simulated inbox and fixture storage adapters. The switcher received
+admin permissions in Harbor A and read-only permissions in Cedar B.
+
+Cleanup removed two accounts, five users, and four invitations. A separate
+invocation confirmed zero remaining test collections or principals and
+required no further deletions. The temporary CloudFormation stack reached
+`DELETE_COMPLETE`. Its Lambda, IAM role, CloudWatch log group, and three code
+object versions were verified removed. The production target uses DocumentDB
+5.0 and still needs its own write and application isolation checks.
+
+#### Proposed production verification window
+
+Calvin requested an immediate start on December 28, 2026. The proposed
+90-minute window is **8:20–9:50 a.m. ET (13:20–14:50 UTC)**. Begin with
+read-only preflight against the verified pilot functions. The private
+production-configured write candidate, recovery point, and DBA cleanup
+access must be ready before any synthetic write.
+
+Calvin Eric would use the approved Session Manager design with a temporary
+private relay in `subnet-0829553e6b003284c`. Scope its database ingress to
+TCP 27017 from the dedicated relay security group and restrict the
+port-forward to the approved cluster hostname. Confirm Calvin's authenticated
+DBA access and the encrypted recovery point. The prior relay was removed.
+Reserve the final 30 minutes for exact-key cleanup and end the session
+after an independent zero-fixture check.
+[Prior DBA access and cleanup](#approved-documentdb-provisioning-plan)
+
+#### Production DocumentDB schema preflight
+
+Calvin's final read-only Compass preflight passed on the intended
+production DocumentDB primary. It verified authenticated DBA access,
+the three exact pilot grants, fixture cleanup privileges, and the
+unique `users.email` index. It also verified that `veritas.analystInvitations`
+exists with the approved ascending `accountId_1` index, matching the
+pre-release writer bootstrap. All required collections were present.
+The proposed account IDs, client IDs, user emails, and invitation keys
+had zero collisions, and every preflight check returned a result.
+
+The invitation schema prerequisite is complete. Production DocumentDB
+writes and application-level account isolation remain open.
+[Pre-release writer bootstrap](bootstrapPilotMembershipWriter.cjs)
+
 #### Pending production resource confirmations
 
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Verify account-scoped access to the
   provisioned table, bucket, and key on the production-configured candidate.
-- [ ] **DocumentDB writes and application-level account isolation.** Use
-  the production-configured candidate with two synthetic accounts. Confirm
-  the synthetic write and cleanup plan before exercising writes. Verify
-  staff account creation and invitation and role changes under the intended
-  principals, along with denial of out-of-scope writes. Verify active-account
-  scoping and cross-account denials through the application.
-  [Completed Lambda authentication and read checks](#production-pilot-lambda-authentication-verification) ·
-  [Verified grants and runtime IAM bindings](#approved-production-membership-secret-layout)
+- [ ] **DocumentDB writes and application-level account isolation.** Verify
+  the private production-configured candidate artifact and scoped routes,
+  the fixture allowlist and zero collisions, the cleanup owner and private
+  DBA access, and the approved recovery point. The
+  [production schema preflight](#production-documentdb-schema-preflight)
+  passed. On DocumentDB 5.0, verify staff account creation, invitation and
+  role changes, denied writes, and
+  active-account isolation for the two synthetic accounts. Remove only
+  manifest fixtures and verify cleanup.
+  [Isolated rehearsal results](#pre-release-documentdb-write-and-account-isolation-rehearsal) ·
+  [Completed Lambda authentication and read checks](#production-pilot-lambda-authentication-verification)
 
 ### Approved pilot claims routing
 
@@ -547,7 +606,7 @@ with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | The deployed pilot Lambdas passed private TLS, DocumentDB authentication, exact-secret access, and collection read checks. Verify writes, account isolation, and remaining workspace controls on the production-configured candidate. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | The deployed pilot Lambdas passed live read checks. Both synthetic accounts passed the isolated pre-release write and isolation rehearsal and cleanup. Verify writes, account isolation, and remaining workspace controls on the production-configured candidate. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

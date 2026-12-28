@@ -19,8 +19,9 @@ deployed the verified private subnets, security groups, ingress rule, and
 Secrets Manager endpoint. Calvin Eric, the production DBA and Secrets Manager
 owner, verified all three principals and their grants through the private
 Session Manager path. The three secrets have current versions, and the
-temporary relay was removed. Authentication from the pilot functions remains
-pending. Use synthetic accounts and claims for release verification.
+temporary relay was removed. AWS verified the three deployed IAM roles and
+their exact secret bindings. Live Lambda-to-DocumentDB authentication
+remains pending. Use synthetic accounts and claims for release verification.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -204,21 +205,31 @@ that the custom roles inherit no other roles.
 | Invitation and role writer | `fiducia360_production_pilot_membership_writer` | `find` on `veritas.accounts`. `find`, `insert`, and `update` on `veritas.users` and `veritas.analystInvitations`. |
 | Staff account provisioner | `fiducia360_production_pilot_account_provisioner` | `find` and `insert` on `veritas.accounts` |
 
-| Runtime | Approved environment binding | Verified Secrets Manager ARN | Current version |
-| --- | --- | --- | --- |
-| Resolver | `PILOT_MONGO_READER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB` | `fiducia360-docdb-pilot-resolver-20261228-v1` |
-| Invitation and role writer | `PILOT_MONGO_WRITER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/writer-ZZX9XG` | `fiducia360-docdb-pilot-writer-20261228-v1` |
-| Staff account provisioner | `PILOT_MONGO_PROVISIONER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/provisioner-vdb5nM` | `fiducia360-docdb-pilot-provisioner-20261228-v1` |
+On December 28, 2026 UTC, change set `pilot-documentdb-runtime-review-20261228t044600-v2`
+reached `EXECUTE_COMPLETE` and stack
+`fiducia360-production-pilot-documentdb-runtime` reached `CREATE_COMPLETE`.
+CloudFormation added only the three IAM roles below. AWS verified the Lambda
+trust policies, inline policies, stack outputs, and exact role-to-secret
+mappings on private endpoint `vpce-018e746480afdacdc`. Existing production
+services were unchanged. [CloudFormation runtime IAM stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-runtime%2F9a633d00-0279-11f2-bece-0e2867536a1b)
+
+| Runtime | Deployed IAM role ARN | Candidate environment variable | Verified Secrets Manager ARN | Current version |
+| --- | --- | --- | --- | --- |
+| Resolver | `arn:aws:iam::788082721267:role/fiducia360-prod-pilot-membership-resolver` | `PILOT_MONGO_READER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB` | `fiducia360-docdb-pilot-resolver-20261228-v1` |
+| Invitation and role writer | `arn:aws:iam::788082721267:role/fiducia360-prod-pilot-membership-writer` | `PILOT_MONGO_WRITER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/writer-ZZX9XG` | `fiducia360-docdb-pilot-writer-20261228-v1` |
+| Staff account provisioner | `arn:aws:iam::788082721267:role/fiducia360-prod-pilot-account-provisioner` | `PILOT_MONGO_PROVISIONER_SECRET` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/provisioner-vdb5nM` | `fiducia360-docdb-pilot-provisioner-20261228-v1` |
 
 AWS verification found one version per secret with only the `AWSCURRENT`
 label. The `AWSPENDING` labels were removed. Each secret contains its
 matching username, a dedicated password, and the database name `veritas`.
 All three entries use `alias/aws/secretsmanager`.
 
-Give each function's IAM role `secretsmanager:GetSecretValue` on its exact
-secret ARN. Runtime IAM role creation, secret bindings, and authentication
-from the pilot functions remain pending. The application enforces
-active-account boundaries and restricts staff provisioning to Calvin Eric.
+Each role grants `secretsmanager:GetSecretValue` on its exact secret ARN
+only through `vpce-018e746480afdacdc`. The endpoint policy matches the same
+role and secret. Attach these roles to their corresponding candidate
+functions and verify live Lambda-to-DocumentDB authentication. The application
+enforces active-account boundaries and restricts staff provisioning to Calvin
+Eric.
 [DocumentDB collection-scoped roles](https://docs.aws.amazon.com/documentdb/latest/devguide/role_based_access_control.html)
 
 #### Production workspace resource verification
@@ -262,7 +273,7 @@ network in VPC `vpc-0f2735e674ffda242` in account `788082721267`, region
 | Private subnets | `subnet-0829553e6b003284c` (`172.31.255.160/27`, `us-east-1a`) and `subnet-06489cb3f923dd00e` (`172.31.255.192/27`, `us-east-1b`). Both use VPC-local-only route table `rtb-0eb0b04bd5764d848` and have public IP assignment disabled. |
 | Security groups | Runtime `sg-0e42f9e46584a834f` allows outbound TCP `27017` to the database group and TCP `443` to endpoint group `sg-03f460a9a022a9539`. The endpoint group accepts HTTPS only from the runtime group. |
 | DocumentDB ingress | `sgr-07d263a0ae4a53d73` allows TCP `27017` on `mongo` (`sg-0a466756cc1593e99`) only from the pilot runtime group. Existing database rules and attachments were preserved, and the cluster remained available. |
-| Secrets Manager endpoint | Interface endpoint `vpce-018e746480afdacdc` is `available` with a private interface in each subnet. Private DNS is disabled. Set `PILOT_MONGO_SECRETS_ENDPOINT` to `https://vpce-018e746480afdacdc-y1xfv2s6.secretsmanager.us-east-1.vpce.amazonaws.com`. The endpoint policy limits each planned role to reading its matching secret ARN. |
+| Secrets Manager endpoint | Interface endpoint `vpce-018e746480afdacdc` is `available` with a private interface in each subnet. Private DNS is disabled. Set `PILOT_MONGO_SECRETS_ENDPOINT` to `https://vpce-018e746480afdacdc-y1xfv2s6.secretsmanager.us-east-1.vpce.amazonaws.com`. The endpoint policy limits each deployed runtime role to reading its matching secret ARN. |
 
 The private pilot endpoint remained available, and the runtime ingress rule
 was preserved after the temporary DBA relay was removed.
@@ -294,16 +305,16 @@ snapshot.
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Verify account-scoped access to the
   provisioned table, bucket, and key on the production-configured candidate.
-- [ ] **Pilot runtime authentication.** Configure the candidate handlers for
-  `veritas` and the three users in the `admin` authentication database.
-  Bind each runtime IAM role to its matching secret ARN and use the verified
-  private subnets, runtime security group, and Secrets Manager endpoint.
-  From each function, verify TLS with certificate and hostname validation,
-  access to its exact secret, DocumentDB authentication, and effective
-  grants. Verify allowed operations and cross-account denials with synthetic
-  accounts.
+- [ ] **Live Lambda-to-DocumentDB authentication.** Configure the candidate
+  handlers for `veritas` using `admin` as the authentication database.
+  Assign each candidate function its verified IAM role and matching secret
+  ARN. Use the verified private subnets, runtime security group, and Secrets
+  Manager endpoint. From each function, verify TLS certificate and hostname
+  validation, access to its exact secret, denial of the other two secrets,
+  successful DocumentDB authentication, and effective grants. Verify allowed
+  operations and cross-account denials with synthetic accounts.
   [Current connection settings](pilotMongoMembership.cjs#L5) ·
-  [Verified grants and approved runtime bindings](#approved-production-membership-secret-layout)
+  [Verified grants and runtime IAM bindings](#approved-production-membership-secret-layout)
 
 ### Approved pilot claims routing
 
@@ -516,7 +527,7 @@ with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | The DocumentDB network, principals, grants, and current secret versions are verified. Complete technical readiness by binding and authenticating the pilot runtimes and verifying their permissions. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | The DocumentDB network, principals, grants, runtime IAM roles, and exact secret bindings are verified. Configure the candidate functions and verify live DocumentDB authentication and effective permissions. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

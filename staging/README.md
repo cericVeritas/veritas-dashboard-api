@@ -321,9 +321,10 @@ is deployed and verified, including its private subnets, security groups,
 ingress rule, and Secrets Manager endpoint. Calvin Eric verified the three
 DocumentDB principals and their grants through private Session Manager.
 The [provisioning results](#production-documentdb-principal-and-secret-verification)
-record the current secret versions and relay cleanup. The
-[release blockers](#release-blockers) include authentication from the pilot
-functions, workspace wiring, audit inputs, and legacy SMTP credential
+record the current secret versions and relay cleanup. AWS verified the
+[deployed IAM roles and exact secret bindings](#production-pilot-runtime-iam-verification).
+The [release blockers](#release-blockers) include live Lambda-to-DocumentDB
+authentication, workspace wiring, audit inputs, and legacy SMTP credential
 rotation. Customer identities, mailboxes, and partner routing are tracked in
 the [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1098,7 +1099,7 @@ ten network resources in account `788082721267`, `us-east-1`.
   group. Existing database rules and attachments were preserved.
 - [x] **Secrets Manager endpoint.** `vpce-018e746480afdacdc` is `available` in
   both private subnets, with private DNS disabled. Its policy limits each
-  planned role to reading the matching secret ARN.
+  deployed runtime role to reading its matching secret ARN.
   [Endpoint URL and stack](production-pilot-proposal.md#approved-documentdb-target-and-private-network)
 
 AWS confirmed the cluster, endpoint, and pilot runtime ingress after DBA
@@ -1144,8 +1145,31 @@ relay cleanup. TLS and authentication from the pilot functions are pending.
 | `fiducia360_production_pilot_membership_writer` | `find` on `accounts`. `find`, `insert`, and `update` on `users` and `analystInvitations`. | `fiducia360-docdb-pilot-writer-20261228-v1` |
 | `fiducia360_production_pilot_account_provisioner` | `find` and `insert` on `accounts` | `fiducia360-docdb-pilot-provisioner-20261228-v1` |
 
-[Secret ARNs and approved runtime bindings](production-pilot-proposal.md#approved-production-membership-secret-layout) ·
+[Verified secret versions and runtime bindings](production-pilot-proposal.md#approved-production-membership-secret-layout) ·
 [Relay and cleanup details](production-pilot-proposal.md#approved-documentdb-provisioning-plan)
+
+### Production pilot runtime IAM verification
+
+- [x] **CloudFormation deployment.** Change set
+  `pilot-documentdb-runtime-review-20261228t044600-v2` reached `EXECUTE_COMPLETE`
+  on December 28, 2026 UTC. Stack `fiducia360-production-pilot-documentdb-runtime`
+  reached `CREATE_COMPLETE` in account `788082721267`, region `us-east-1`,
+  with exactly three IAM role additions. Existing production services were
+  unchanged.
+- [x] **Exact secret bindings.** AWS verified each Lambda trust policy, its
+  single inline policy, and the stack outputs. Each role permits
+  `secretsmanager:GetSecretValue` on its exact secret ARN only through
+  `vpce-018e746480afdacdc`. The live endpoint policy matches all three
+  role and secret pairs. Each secret still has one `AWSCURRENT` version.
+
+| Deployed IAM role | Verified Secrets Manager ARN |
+| --- | --- |
+| `fiducia360-prod-pilot-membership-resolver` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB` |
+| `fiducia360-prod-pilot-membership-writer` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/writer-ZZX9XG` |
+| `fiducia360-prod-pilot-account-provisioner` | `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/provisioner-vdb5nM` |
+
+[CloudFormation runtime IAM stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-runtime%2F9a633d00-0279-11f2-bece-0e2867536a1b) ·
+[Full role ARNs, environment variables, and secret versions](production-pilot-proposal.md#approved-production-membership-secret-layout)
 
 ### Release blockers
 
@@ -1153,15 +1177,15 @@ Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Production DocumentDB pilot runtime authentication.** Create and
-  bind each runtime IAM role to its matching secret ARN. Configure the
-  resolver, invitation and role writer, and staff provisioner for
+- [ ] **Live Lambda-to-DocumentDB authentication.** Assign the verified
+  roles and matching secret ARNs to the resolver, invitation and role
+  writer, and staff provisioner. Configure the candidate handlers for
   `veritas` with `admin` as the authentication database. From each pilot
-  function on the verified private network, check certificate and hostname
-  validation over TLS, exact-secret access, successful DocumentDB
-  authentication, effective grants, and account-scoped authorization using
-  synthetic accounts.
-  [Verified principals and current secrets](#production-documentdb-principal-and-secret-verification) ·
+  function on the verified private network, check TLS certificate and
+  hostname validation, access to the assigned secret, denial of the other
+  two secrets, and successful DocumentDB authentication. Verify effective
+  grants and account isolation with synthetic accounts.
+  [Verified runtime IAM bindings](#production-pilot-runtime-iam-verification) ·
   [Verified network](#production-documentdb-network-verification) ·
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,

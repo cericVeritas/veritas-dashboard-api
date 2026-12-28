@@ -329,10 +329,11 @@ and the [private production DocumentDB rehearsal](#production-documentdb-write-a
 The [hosted Chrome review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 verified team, group, claim, and document isolation against the approved
 stores. Independent cleanup checks found zero fixtures or probes. The
-[release blockers](#release-blockers) include the missing Contract Portal
-`appliesTo` field, final release verification, production-configured pricing
-and claims checks, security sign-off, SMTP credential rotation, and
-deployment and rollback.
+[Contract Portal fixture fix](#contract-portal-fixture-fix-and-local-chrome-retest)
+passed in local Chrome for both accounts. The [release blockers](#release-blockers)
+include the hosted Contract Portal retest, final release verification,
+production-configured pricing and claims checks, security sign-off, SMTP
+credential rotation, and deployment and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
 [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1290,13 +1291,31 @@ run `f360-hosted-20261228-01`.
   markers for either account. Compass removed two accounts, five users,
   and four invitations. An independent read at 21:15:27 UTC confirmed zero
   fixture and probe records in DocumentDB.
-- [ ] **Contract table rendering.** Chrome received only the active account's
-  contract, and the API denied foreign contracts. The synthetic response
-  lacked `appliesTo`, causing the table renderer to fail for both accounts.
+- [ ] **Contract table rendering on the hosted run.** Chrome received only
+  the active account's contract, and the API denied foreign contracts. The
+  original synthetic response lacked `appliesTo`, causing the table renderer
+  to fail for both accounts. The revised bundle passed the local Chrome
+  retest below.
 
 The review used synthetic claims and contracts and a simulated inbox. See
 the release blockers for the final artifact, live mail, and claims workflow.
 [Hosted run scope and results](production-pilot-proposal.md#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+
+### Contract Portal fixture fix and local Chrome retest
+
+- [x] **Revised fixture response.** The hosted bundle now includes
+  `appliesTo: MEMBER` for Harbor A and `appliesTo: PROVIDER` for Cedar B,
+  along with the canonical contract ID and rate fields. All five candidate
+  regression tests passed.
+- [x] **Chrome on the isolated local host.** Harbor A rendered one Member
+  row and Cedar B rendered one Provider row. Neither account saw the other's
+  row, and direct requests for the foreign contract returned HTTP `404` in
+  both directions. Neither table reported a browser error.
+- [ ] **Hosted Chrome retest.** Approve and deploy the revised bundle to a
+  temporary hosted review origin. Recheck the account labels, own-account
+  rows, and foreign-contract denials through the hosted API.
+
+[Revised bundle and retest scope](production-pilot-proposal.md#contract-portal-fixture-fix-and-local-chrome-retest)
 
 ### Release blockers
 
@@ -1304,11 +1323,11 @@ Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Contract Portal response and rendering.** Populate the required
-  `appliesTo` field in the candidate response. Confirm both accounts render
-  their own contract rows in Chrome, reject foreign contract IDs, and
-  enforce admin and analyst rate permissions on the final artifact.
-  [Hosted Contract Portal finding](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+- [ ] **Hosted Contract Portal retest.** The fixture fix passed in local
+  Chrome. On the approved hosted bundle, verify that both account views
+  render the correct `appliesTo` labels and reject foreign contract IDs.
+  Confirm admin and analyst rate permissions on the final release artifact.
+  [Local retest evidence](#contract-portal-fixture-fix-and-local-chrome-retest)
 - [ ] **Production Employer Groups and team data.** The temporary hosted
   review passed account-scoped workspace operations and private downloads
   against the approved DynamoDB and S3 resources. Confirm document
@@ -2122,9 +2141,11 @@ and each partner's 999 preference.
   a test document in Employer Groups. Verify that the second account's
   read, link, and download requests are denied.
   [Hosted review evidence](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
-- [ ] In Contract Portal, confirm the production-configured contract response
-  includes `appliesTo` and renders valid rows in Chrome for both accounts.
-  Verify rate controls and foreign-contract denial.
+- [ ] Rerun the local Contract Portal checks on the hosted candidate. Confirm
+  the production-configured response includes `appliesTo`, both accounts
+  render valid rows in Chrome, and foreign contracts are denied. Verify rate
+  controls on the final release artifact.
+  [Contract Portal retest evidence](#contract-portal-fixture-fix-and-local-chrome-retest)
 - [ ] Verify the candidate runs the scanned Java listing package. Check date
   and status filters, complete cursor pagination, and cross-account denial
   for both administrators and the read-only analyst.

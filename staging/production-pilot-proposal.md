@@ -28,9 +28,10 @@ and Compass independently confirmed zero remaining fixtures or probes.
 The [hosted Chrome review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 then verified Harbor A and Cedar B isolation using the approved DocumentDB,
 DynamoDB, and S3 bindings. Cleanup was verified at zero across all three
-stores. The synthetic Contract Portal response needs an `appliesTo` field,
-and the final release artifact still needs the
-[remaining go-live checks](README.md#release-blockers).
+stores. The [Contract Portal fixture fix](#contract-portal-fixture-fix-and-local-chrome-retest)
+passed for both accounts on the isolated local host. The revised bundle
+still needs a hosted Chrome retest and the final release artifact still
+needs the [remaining go-live checks](README.md#release-blockers).
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -413,14 +414,32 @@ inbox. Live pricing, claim processing and delivery, rate writes, and production
 mail delivery still need verification on the final artifact.
 [Hosted review checklist](README.md#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 
+#### Contract Portal fixture fix and local Chrome retest
+
+The revised hosted fixture bundle supplies `appliesTo` for both records and
+returns the canonical `contractId` and display rate fields. All five
+candidate regression tests passed. Chrome verified the revised ZIP on an
+isolated local host using only synthetic identities.
+
+| Account | Rendered row | Account isolation |
+| --- | --- | --- |
+| Harbor A | One Member contract at $125.05. | Cedar B's row was absent. A direct request for Cedar B's contract returned HTTP `404`. |
+| Cedar B | One Provider contract at 165% of billed charges. | Harbor A's row was absent. A direct request for Harbor A's contract returned HTTP `404`. |
+
+Neither table raised a rendering error. The revised `candidate-applies-to.zip`
+has SHA-256 `7f9678c2744f011baceb22547c09c100f5ecb02ddb5d690f176ef2f4120bff45`. The original approved bundle remains available for
+comparison. The revised bundle still needs a hosted Chrome retest.
+[Retest status](README.md#contract-portal-fixture-fix-and-local-chrome-retest)
+
 #### Pending production resource confirmations
 
 - [ ] Wire the reviewed membership and workspace bindings into the final
   release artifact and verify sign-in, signup, switching, scoped permissions,
   and same-origin direct links on the intended production route.
-- [ ] Supply a valid contract `appliesTo` value, such as `MEMBER` or
-  `PROVIDER`, from the hosted response. Rerun the Contract Portal Chrome
-  checks for both accounts, including row visibility and rate permissions.
+- [ ] Retest the revised Contract Portal fixture bundle on the approved
+  hosted review route. Verify same-origin requests, both contract labels,
+  account-scoped rendering, and foreign-contract denial in Chrome. Verify
+  admin and analyst rate permissions on the final release artifact.
   [Contract Portal release check](README.md#release-blockers)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped

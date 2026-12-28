@@ -19,9 +19,10 @@ deployed the verified private subnets, security groups, ingress rule, and
 Secrets Manager endpoint. Calvin Eric, the production DBA and Secrets Manager
 owner, verified all three principals and their grants through the private
 Session Manager path. The three secrets have current versions, and the
-temporary relay was removed. AWS verified the three deployed IAM roles and
-their exact secret bindings. Live Lambda-to-DocumentDB authentication
-remains pending. Use synthetic accounts and claims for release verification.
+temporary relay was removed. The three pilot Lambdas passed live private
+TLS, DocumentDB authentication, and read-permission checks using their exact
+secret bindings. Application writes and account isolation remain release
+checks. Use synthetic accounts and claims for release verification.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -226,11 +227,32 @@ All three entries use `alias/aws/secretsmanager`.
 
 Each role grants `secretsmanager:GetSecretValue` on its exact secret ARN
 only through `vpce-018e746480afdacdc`. The endpoint policy matches the same
-role and secret. Attach these roles to their corresponding candidate
-functions and verify live Lambda-to-DocumentDB authentication. The application
-enforces active-account boundaries and restricts staff provisioning to Calvin
-Eric.
+role and secret. AWS verified that each deployed pilot Lambda uses its
+matching role and secret binding.
 [DocumentDB collection-scoped roles](https://docs.aws.amazon.com/documentdb/latest/devguide/role_based_access_control.html)
+
+#### Production pilot Lambda authentication verification
+
+On December 28, 2026 UTC, change set
+`pilot-documentdb-functions-review-20261228t050503` reached `EXECUTE_COMPLETE`.
+Stack `fiducia360-production-pilot-documentdb-functions` reached
+`CREATE_COMPLETE` with three private Lambdas and their three CloudWatch log
+groups. The deployed code checksum, IAM roles, secret bindings, and VPC
+settings matched the reviewed configuration. Existing production services
+were unchanged. [CloudFormation pilot Lambda stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed)
+
+Each direct verification invocation negotiated TLS 1.3 on the private
+DocumentDB connection, verified the certificate and hostname, and rejected
+an untrusted CA. Each Lambda read its assigned current secret through
+`vpce-018e746480afdacdc`, was denied the other two pilot secrets, and
+authenticated through `admin` to query `veritas`. The functions ran
+read-only checks by direct invocation.
+
+| Pilot Lambda | Verified `AWSCURRENT` version | Reads allowed in `veritas` | Reads denied in `veritas` |
+| --- | --- | --- | --- |
+| `fiducia360-prod-pilot-membership-resolver` | `fiducia360-docdb-pilot-resolver-20261228-v1` | `accounts`, `users` | `analystInvitations` |
+| `fiducia360-prod-pilot-membership-writer` | `fiducia360-docdb-pilot-writer-20261228-v1` | `accounts`, `users`, `analystInvitations` | `fiducia360PilotAuthenticationCheck` |
+| `fiducia360-prod-pilot-account-provisioner` | `fiducia360-docdb-pilot-provisioner-20261228-v1` | `accounts` | `users`, `analystInvitations` |
 
 #### Production workspace resource verification
 
@@ -247,7 +269,7 @@ and DocumentDB were unchanged.
 | S3 | `arn:aws:s3:::fiducia360-prod-pilot-documents-788082721267-us-east-1` is private in `us-east-1`. All public access blocks, bucket-owner-enforced ownership, versioning, TLS-only access, default SSE-KMS with the dedicated key, and S3 Bucket Keys were verified. |
 | KMS | `arn:aws:kms:us-east-1:788082721267:key/0667a28c-614b-44fe-a5f7-cbb7abc5cda8` is enabled. `alias/fiducia360-production-pilot-documents` resolves to that key, and automatic rotation is enabled. |
 | Secrets Manager | The [resolver, writer, and provisioner entries](#approved-production-membership-secret-layout) each have one verified `AWSCURRENT` version. |
-| DocumentDB | The encrypted cluster `docdb-2025-07-17-18-51-07` is the approved production membership target and remained available after provisioning. The three principal grants and the [production pilot network](#approved-documentdb-target-and-private-network) are verified. TLS, authentication, and effective grants from the production pilot functions remain pending. |
+| DocumentDB | The encrypted cluster `docdb-2025-07-17-18-51-07` is the approved production membership target. The three pilot Lambdas passed [live TLS, authentication, and collection read checks](#production-pilot-lambda-authentication-verification). Application writes and account isolation remain pending. |
 
 #### Private DocumentDB TLS verification
 
@@ -305,15 +327,13 @@ snapshot.
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Verify account-scoped access to the
   provisioned table, bucket, and key on the production-configured candidate.
-- [ ] **Live Lambda-to-DocumentDB authentication.** Configure the candidate
-  handlers for `veritas` using `admin` as the authentication database.
-  Assign each candidate function its verified IAM role and matching secret
-  ARN. Use the verified private subnets, runtime security group, and Secrets
-  Manager endpoint. From each function, verify TLS certificate and hostname
-  validation, access to its exact secret, denial of the other two secrets,
-  successful DocumentDB authentication, and effective grants. Verify allowed
-  operations and cross-account denials with synthetic accounts.
-  [Current connection settings](pilotMongoMembership.cjs#L5) ·
+- [ ] **DocumentDB writes and application-level account isolation.** Use
+  the production-configured candidate with two synthetic accounts. Confirm
+  the synthetic write and cleanup plan before exercising writes. Verify
+  staff account creation and invitation and role changes under the intended
+  principals, along with denial of out-of-scope writes. Verify active-account
+  scoping and cross-account denials through the application.
+  [Completed Lambda authentication and read checks](#production-pilot-lambda-authentication-verification) ·
   [Verified grants and runtime IAM bindings](#approved-production-membership-secret-layout)
 
 ### Approved pilot claims routing
@@ -527,7 +547,7 @@ with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | The DocumentDB network, principals, grants, runtime IAM roles, and exact secret bindings are verified. Configure the candidate functions and verify live DocumentDB authentication and effective permissions. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | The deployed pilot Lambdas passed private TLS, DocumentDB authentication, exact-secret access, and collection read checks. Verify writes, account isolation, and remaining workspace controls on the production-configured candidate. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

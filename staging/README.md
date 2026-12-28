@@ -323,10 +323,11 @@ DocumentDB principals and their grants through private Session Manager.
 The [provisioning results](#production-documentdb-principal-and-secret-verification)
 record the current secret versions and relay cleanup. AWS verified the
 [deployed IAM roles and exact secret bindings](#production-pilot-runtime-iam-verification).
-The [release blockers](#release-blockers) include live Lambda-to-DocumentDB
-authentication, workspace wiring, audit inputs, and legacy SMTP credential
-rotation. Customer identities, mailboxes, and partner routing are tracked in
-the [customer pilot activation checks](#customer-pilot-activation-checks).
+All three private Lambdas passed the [live authentication and read checks](#production-pilot-lambda-authentication-verification).
+The [release blockers](#release-blockers) include DocumentDB write tests,
+application-level account isolation, workspace wiring, audit inputs, and
+legacy SMTP credential rotation. Customer identities, mailboxes, and partner
+routing are tracked in the [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
 [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
 
@@ -1103,7 +1104,8 @@ ten network resources in account `788082721267`, `us-east-1`.
   [Endpoint URL and stack](production-pilot-proposal.md#approved-documentdb-target-and-private-network)
 
 AWS confirmed the cluster, endpoint, and pilot runtime ingress after DBA
-relay cleanup. TLS and authentication from the pilot functions are pending.
+relay cleanup. All three pilot functions later passed
+[private TLS and authentication](#production-pilot-lambda-authentication-verification).
 
 ### Approved DocumentDB provisioning plan
 
@@ -1171,22 +1173,48 @@ relay cleanup. TLS and authentication from the pilot functions are pending.
 [CloudFormation runtime IAM stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-runtime%2F9a633d00-0279-11f2-bece-0e2867536a1b) ·
 [Full role ARNs, environment variables, and secret versions](production-pilot-proposal.md#approved-production-membership-secret-layout)
 
+### Production pilot Lambda authentication verification
+
+- [x] **CloudFormation deployment.** Change set
+  `pilot-documentdb-functions-review-20261228t050503` reached `EXECUTE_COMPLETE`
+  on December 28, 2026 UTC. Stack `fiducia360-production-pilot-documentdb-functions`
+  reached `CREATE_COMPLETE` with three private Lambdas and three CloudWatch
+  log groups. AWS verified the deployed code checksum, IAM roles, secret
+  bindings, and private network settings. Existing production services were
+  unchanged.
+- [x] **Private TLS and DocumentDB authentication.** All three functions
+  negotiated TLS 1.3, verified the database certificate and hostname, and
+  rejected an untrusted CA. Each authenticated through `admin` and ran
+  the expected collection read checks in `veritas`.
+- [x] **Secret and collection access.** Each function read only its assigned
+  `AWSCURRENT` secret through `vpce-018e746480afdacdc`. The two other
+  pilot secrets were denied, as were the out-of-scope collection reads below.
+
+| Pilot Lambda | Verified `AWSCURRENT` version | Reads allowed in `veritas` | Reads denied in `veritas` |
+| --- | --- | --- | --- |
+| `fiducia360-prod-pilot-membership-resolver` | `fiducia360-docdb-pilot-resolver-20261228-v1` | `accounts`, `users` | `analystInvitations` |
+| `fiducia360-prod-pilot-membership-writer` | `fiducia360-docdb-pilot-writer-20261228-v1` | `accounts`, `users`, `analystInvitations` | `fiducia360PilotAuthenticationCheck` |
+| `fiducia360-prod-pilot-account-provisioner` | `fiducia360-docdb-pilot-provisioner-20261228-v1` | `accounts` | `users`, `analystInvitations` |
+
+[CloudFormation pilot Lambda stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed) ·
+[Pilot proposal verification results](production-pilot-proposal.md#production-pilot-lambda-authentication-verification)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Live Lambda-to-DocumentDB authentication.** Assign the verified
-  roles and matching secret ARNs to the resolver, invitation and role
-  writer, and staff provisioner. Configure the candidate handlers for
-  `veritas` with `admin` as the authentication database. From each pilot
-  function on the verified private network, check TLS certificate and
-  hostname validation, access to the assigned secret, denial of the other
-  two secrets, and successful DocumentDB authentication. Verify effective
-  grants and account isolation with synthetic accounts.
-  [Verified runtime IAM bindings](#production-pilot-runtime-iam-verification) ·
-  [Verified network](#production-documentdb-network-verification) ·
+- [ ] **Production DocumentDB write tests.** Verify that the staff
+  provisioner can create a synthetic account, the writer can insert and
+  update synthetic users and invitations, and the roles deny out-of-scope
+  writes. Confirm the synthetic write and cleanup plan before running these
+  checks.
+  [Completed Lambda authentication and read checks](#production-pilot-lambda-authentication-verification)
+- [ ] **Application-level account isolation.** Use two synthetic accounts in
+  the production-configured candidate to verify active-account scoping and
+  cross-account denials for reads and writes, including provisioning,
+  invitations, and role changes.
   [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,
   private S3 bucket, and document key are provisioned and verified. Confirm

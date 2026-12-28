@@ -326,10 +326,13 @@ record the current secret versions and relay cleanup. AWS verified the
 All three private Lambdas passed the [live authentication and read checks](#production-pilot-lambda-authentication-verification).
 Both synthetic accounts passed the [isolated pre-release rehearsal](#pre-release-documentdb-write-and-account-isolation-rehearsal)
 and the [private production DocumentDB rehearsal](#production-documentdb-write-and-account-isolation-rehearsal).
-Compass independently verified zero fixture and probe records after cleanup.
-The [release blockers](#release-blockers) include hosted membership and
-workspace integration, production-configured pricing and claims checks,
-security sign-off, SMTP credential rotation, and deployment and rollback.
+The [hosted Chrome review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+verified team, group, claim, and document isolation against the approved
+stores. Independent cleanup checks found zero fixtures or probes. The
+[release blockers](#release-blockers) include the missing Contract Portal
+`appliesTo` field, final release verification, production-configured pricing
+and claims checks, security sign-off, SMTP credential rotation, and
+deployment and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
 [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1260,9 +1263,40 @@ production candidate, run `f360-dbverify-20261228-01`.
   zero fixture accounts, users, invitations, or probe rows. Existing
   production services were unchanged.
 
-The rehearsal used a simulated inbox and fixture workspace and claims
-adapters. The hosted production candidate still needs end-to-end verification.
-[Run scope and results](production-pilot-proposal.md#production-documentdb-write-and-account-isolation-rehearsal)
+The private rehearsal used a simulated inbox and fixture workspace and claims
+adapters. The follow-up hosted review exercised live workspace and document
+bindings.
+[Private run scope and results](production-pilot-proposal.md#production-documentdb-write-and-account-isolation-rehearsal)
+
+### Hosted Harbor A and Cedar B Chrome isolation and cleanup
+
+Verified December 28, 2026 UTC on the temporary same-origin hosted review,
+run `f360-hosted-20261228-01`.
+
+- [x] **Account and role isolation.** The live API verified staff provisioning,
+  four admin and analyst signup redemptions through the operator-only test
+  inbox, scoped role changes, revocation and restoration, and foreign-account
+  denials. Chrome showed each admin only their own roster and each analyst
+  their own group, linked claim, and document. Both Chrome downloads matched
+  the supplied fixture checksums.
+- [x] **Switching and access without an account.** Chrome verified Harbor
+  operator permissions, Cedar read-only permissions, and the switch back to
+  Harbor. A user without an account could open Contract Portal from the menu
+  and a direct link. Contract data requests for that session returned HTTP
+  `403`.
+- [x] **Zero-fixture cleanup.** The temporary stack reached `DELETE_COMPLETE`.
+  After removing eight workspace rows and two document object versions,
+  independent checks found zero DynamoDB rows, S3 versions, or delete
+  markers for either account. Compass removed two accounts, five users,
+  and four invitations. An independent read at 21:15:27 UTC confirmed zero
+  fixture and probe records in DocumentDB.
+- [ ] **Contract table rendering.** Chrome received only the active account's
+  contract, and the API denied foreign contracts. The synthetic response
+  lacked `appliesTo`, causing the table renderer to fail for both accounts.
+
+The review used synthetic claims and contracts and a simulated inbox. See
+the release blockers for the final artifact, live mail, and claims workflow.
+[Hosted run scope and results](production-pilot-proposal.md#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 
 ### Release blockers
 
@@ -1270,33 +1304,28 @@ Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Production Employer Groups and team data.** The DynamoDB table,
-  private S3 bucket, and document key are provisioned and verified. Confirm
-  document retention and backups, the recovery rehearsal, and the document
-  key owner. Bind the workspace runtime with account-scoped access to the
-  verified stores. On the production-configured candidate, use two synthetic
-  accounts to verify empty workspaces in Chrome, server-side isolation,
-  group reads and writes, invitations, role changes, claim and document
-  linking, and private downloads.
+- [ ] **Contract Portal response and rendering.** Populate the required
+  `appliesTo` field in the candidate response. Confirm both accounts render
+  their own contract rows in Chrome, reject foreign contract IDs, and
+  enforce admin and analyst rate permissions on the final artifact.
+  [Hosted Contract Portal finding](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+- [ ] **Production Employer Groups and team data.** The temporary hosted
+  review passed account-scoped workspace operations and private downloads
+  against the approved DynamoDB and S3 resources. Confirm document
+  retention, backup and restore coverage, and the document KMS key owner.
+  Recheck the account-scoped workspace and document bindings on the final
+  release artifact.
   [Verified resources](#production-pilot-workspace-verification) ·
-  [Chrome workspace checks](#harbor-and-cedar-empty-workspace-chrome-check) ·
-  [Hosted API rehearsal](#harbor-and-cedar-empty-workspace-verification) ·
-  [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
-- [ ] **Hosted production membership and permissions.** The private
-  production candidate passed DocumentDB writes and the account isolation
-  rehearsal. Connect the hosted resolver, switcher, onboarding routes, and
-  workspace to the approved production account and grant stores. Use two
-  synthetic accounts and test inboxes to verify staff provisioning, first-admin
-  signup, account switching, and the active account's grants and role changes.
-  Recheck invitation expiry, single-use redemption, revocation, restoration,
-  session scope, cross-account denial, and staff restrictions.
-  Verify role-scoped access to claims, files, groups, contracts, settings, and
-  Analytics. Recheck default Contract Portal page access and account-data
-  restrictions for people without an account.
-  [Private production DocumentDB rehearsal](#production-documentdb-write-and-account-isolation-rehearsal) ·
-  [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome) ·
-  [Account switching checks](#harbor-and-cedar-account-membership) ·
-  [Chrome role checks](#harbor-and-cedar-chrome-rehearsal)
+  [Hosted Chrome workspace checks](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+- [ ] **Final hosted membership and permissions.** Carry the reviewed
+  DocumentDB and workspace bindings into the final release. Verify staff
+  provisioning and restrictions, signup, invitation expiry and single-use
+  redemption, session revocation and restoration, switching, and scoped
+  access on the production-configured origin. Verify role-scoped access to
+  claims, files, groups, contracts, settings, and Analytics. Recheck
+  Contract Portal access and account-data denial for users without an account.
+  [Hosted isolation evidence](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
+  [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -2092,6 +2121,10 @@ and each partner's 999 preference.
   by the API. Link a synthetic indexed claim and upload, link, and download
   a test document in Employer Groups. Verify that the second account's
   read, link, and download requests are denied.
+  [Hosted review evidence](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+- [ ] In Contract Portal, confirm the production-configured contract response
+  includes `appliesTo` and renders valid rows in Chrome for both accounts.
+  Verify rate controls and foreign-contract denial.
 - [ ] Verify the candidate runs the scanned Java listing package. Check date
   and status filters, complete cursor pagination, and cross-account denial
   for both administrators and the read-only analyst.

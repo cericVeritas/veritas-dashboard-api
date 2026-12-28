@@ -25,8 +25,12 @@ secret bindings. Both synthetic accounts passed the isolated pre-release
 write and account isolation rehearsal. Harbor A and Cedar B also passed the
 [private production DocumentDB rehearsal](#production-documentdb-write-and-account-isolation-rehearsal),
 and Compass independently confirmed zero remaining fixtures or probes.
-The hosted release still needs the production membership and workspace
-bindings and end-to-end verification with synthetic accounts and claims.
+The [hosted Chrome review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+then verified Harbor A and Cedar B isolation using the approved DocumentDB,
+DynamoDB, and S3 bindings. Cleanup was verified at zero across all three
+stores. The synthetic Contract Portal response needs an `appliesTo` field,
+and the final release artifact still needs the
+[remaining go-live checks](README.md#release-blockers).
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -101,15 +105,14 @@ The pre-release transaction table's `RecentSubmissions` index was active.
 | Staging workflow routing | The active `veritas-claims-engine-staging` workflow had definition SHA-256 `a52f42c15c508f5d1965ae19684611ac317168f89d547ff72ad5845a8f27518f` for its canonical JSON. Existing outputs under the distinct staging test clients `f360-mxevyqmc-a` and `f360-mxevyqmc-b` included a returned 837 and an exception report for each. A had 999 enabled and a published 999. B had 999 disabled and its listed artifacts contained none. |
 | Production routing inventory | Amplify `dev` still reported job `5`. The current `us-east-1` workflow inventory identified the staging claims engine, and the checked `veritas-claims-evidium` bucket still had zero client configurations. The production registry and two distinct client assignments require confirmation. |
 
-The staged MongoDB account resolver accepts fixture identities. The
-middleware's production MongoDB path uses a different membership
-resolver, and account switching and staff onboarding currently rely on
-the isolated workspace. Before production release, connect the hosted
-membership and workspace routes to the approved production stores and rerun
-permission and routing checks with synthetic accounts. The private production
-DocumentDB rehearsal verified the underlying grants and writes. Require the
-[customer activation approvals](README.md#customer-pilot-activation-checks)
-before enabling customer intake, outbound delivery, or invitations.
+In this pre-release baseline, the MongoDB account resolver accepted fixture
+identities, and account switching and staff onboarding used the isolated
+workspace. Subsequent private
+DocumentDB and [hosted Chrome reviews](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+verified the approved grants, account-scoped workspace bindings, and
+synthetic permissions. Rerun the release checks on the final artifact. Obtain
+the customer activation approvals before enabling customer intake, outbound
+delivery, or invitations. [Customer activation checks](README.md#customer-pilot-activation-checks)
 [Middleware membership and workspace selection](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/handler.cjs#L35) ·
 [Fixture resolver](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/mongoAccountMembership.cjs#L5)
 
@@ -382,21 +385,46 @@ The authorized write cutoff was 15:48:23 UTC.
 
 The private candidate used live DocumentDB for membership and an in-process
 application harness with a simulated inbox and fixture workspace, claims,
-file URL, and contract adapters. The hosted candidate still needs its
-production routing, storage, mail, and synthetic claims checks. Existing
-production services and customer data were unchanged.
-[Production readiness checklist](README.md#production-documentdb-write-and-account-isolation-rehearsal)
+file URL, and contract adapters. The follow-up hosted review exercised
+the approved workspace and document stores. Existing production services
+and customer data were unchanged.
+[Private rehearsal checklist](README.md#production-documentdb-write-and-account-isolation-rehearsal)
+
+#### Hosted Harbor A and Cedar B Chrome isolation and cleanup
+
+The approved hosted run `f360-hosted-20261228-01` started on December 28,
+2026 UTC under change set `hosted-pilot-review-now-20261228t203620`.
+A separate HTTPS origin served the pinned frontend and API on the same
+origin. The private workers used production DocumentDB. The workspace
+and document routes used the two synthetic DynamoDB partitions and private
+S3 prefixes scoped to the approved KMS key. Existing production routing
+and services were unchanged.
+
+| Check | Result |
+| --- | --- |
+| Membership and teams | The live API created both accounts and redeemed all four first-admin and analyst invitations through the operator-only test inbox. Wrong-account redemption, replay, out-of-scope role changes, and reader invites were denied. Chrome verified sign-in, each admin's own roster and controls, and both analysts' read-only access. |
+| Employer Groups, claims, and documents | Chrome verified each account saw its own group, linked synthetic claim, and linked document. Both analysts downloaded their own document. Each download matched its fixture checksum. Peer account list, link, and download requests were denied in the API checks. |
+| Switching and no-account access | Chrome verified the dual-account user's Harbor operator and Cedar reader roles when switching and returning. The no-account user could open Contract Portal from the menu and a direct link. Account contract data returned HTTP `403`. |
+| Contract Portal | The Chrome requests returned only the active account's synthetic contract. The fixture response omitted `appliesTo`. The renderer calls `record.appliesTo.toLowerCase()`, so the table failed for both accounts. The contract-visibility API checks passed. [Table renderer](https://github.com/cericVeritas/veritas-dashboard/blob/f9f76019883bc881ee3ba076d6374f13f23ce49f/src/pages/ContractPortal.js#L480) |
+| Cleanup | The temporary stack reached `DELETE_COMPLETE`. Independent checks confirmed zero remaining DynamoDB rows, S3 object versions, or delete markers after removal of eight workspace rows and two document versions. Compass deleted the two approved accounts, five users, and four invitations. The independent DocumentDB read at 21:15:27 UTC confirmed zero fixture and probe records. |
+
+The hosted review used synthetic claim and contract records and a simulated
+inbox. Live pricing, claim processing and delivery, rate writes, and production
+mail delivery still need verification on the final artifact.
+[Hosted review checklist](README.md#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 
 #### Pending production resource confirmations
 
-- [ ] Bind the hosted resolver, invitation writer, staff provisioner, and
-  workspace routes to the approved stores. Verify the exact hosted artifact
-  with synthetic users in Chrome, including sign-in, default Contract Portal
-  access without an account, per-account roles, and account isolation.
-- [ ] Bind account-scoped access to the provisioned DynamoDB table, private
-  S3 bucket, and KMS key. Verify group and team operations, claim and document
-  linking, and private downloads. Confirm document retention, backup coverage,
-  the recovery rehearsal, and the document KMS key owner.
+- [ ] Wire the reviewed membership and workspace bindings into the final
+  release artifact and verify sign-in, signup, switching, scoped permissions,
+  and same-origin direct links on the intended production route.
+- [ ] Supply a valid contract `appliesTo` value, such as `MEMBER` or
+  `PROVIDER`, from the hosted response. Rerun the Contract Portal Chrome
+  checks for both accounts, including row visibility and rate permissions.
+  [Contract Portal release check](README.md#release-blockers)
+- [ ] Confirm document retention and backup coverage, the recovery rehearsal,
+  and the document KMS key owner. Recheck the reviewed account-scoped
+  DynamoDB and private S3 bindings on the final release artifact.
 - [ ] Close the remaining technical release gates for the pinned deployment
   and rollback, security and SMTP credential cutover, Price Lookup, and
   synthetic claims intake, pricing, audit, and delivery.
@@ -588,17 +616,15 @@ team, and claims or contract requests to a compatible API session realm.
 Keep the production Amplify and ALB routes in service during verification.
 The [account-aware pre-release deployment](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
 verified separate-origin hosting and two-account isolation with synthetic
-records. Repeat sign-in, switching, and isolation on the exact candidate
-with synthetic identities and client mappings. Confirm that sessions without
-an account have the default Contract Portal access and receive no account data.
+records. The [hosted production-configured review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
+verified those routes against the approved stores, including default
+Contract Portal access without an account and denial of account data.
 
-Use the [verified candidate artifacts](#pilot-candidate-verification-on-december-21-2026-et)
-as the review baseline. Record the exact artifacts and configuration for the
-approved production membership and workspace stores and the synthetic claims
-rehearsal. Use the [verified DocumentDB grants and write results](#production-documentdb-write-and-account-isolation-rehearsal)
-when binding the hosted routes. Wire the approved DynamoDB workspace table
-and S3 document bucket and exercise group writes and staff account creation
-through the hosted candidate with synthetic records.
+Pin the final frontend, middleware, workspace bindings, and claims workflow
+configuration. Use the hosted review as regression evidence and rerun the
+checks on the intended release artifact and origin. Include the corrected
+Contract Portal response and live claims and invitation routes in that
+verification.
 [Pending production resource confirmations](#pending-production-resource-confirmations)
 
 ## First customer pilot onboarding plan
@@ -613,7 +639,7 @@ with one TPA administrator and one read-only analyst.
 | Decision | Confirmation needed before onboarding |
 | --- | --- |
 | Customer accounts | Customer TPA name and business owner for each slot. Both workspaces are approved to start empty. |
-| Workspace resources | Both synthetic accounts passed the private production DocumentDB write and isolation rehearsal. Cleanup was verified at zero. Finish the hosted membership and workspace integration and verification. [Resource confirmations](#pending-production-resource-confirmations) |
+| Workspace resources | Both synthetic accounts passed hosted membership and workspace isolation checks with the approved stores. Cleanup was verified at zero. Verify the final release bindings and close the remaining resource controls. [Resource confirmations](#pending-production-resource-confirmations) |
 | User assignments | One administrator and one analyst per account, each identified by verified work email or existing production `users._id`, plus the default account for shared users |
 | Provisioning and sign-in | Verify Calvin Eric's production staff access. Confirm the production invitation sender, sending region, expiry, and the pilot signup and API origin. |
 | Claims engine | Confirm the production registry, each SFTP endpoint and connection reference, and the 999 preference for each partner. Use the [approved client IDs and folder layout](#approved-pilot-claims-routing). |

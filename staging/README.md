@@ -290,8 +290,8 @@ delivery and single-use signup with the same SES configuration. The
 also verified the legacy signup route and confirmed that an outstanding
 invitation could still be redeemed after new invitations were disabled.
 The [production SES setup](#production-ses-identity-and-sending-access)
-verified the sender and all six DNS records. The approved reply is posted
-to AWS Support case `179813363300745`.
+verified the sender, all six DNS records, and production sending access
+in `us-east-1`. The SMTP cutover and credential rotation are pending.
 The [hosted Chrome upload verification](#hosted-chrome-upload-verification)
 confirmed account-scoped 837 intake and legacy flat-file uploads for the two
 synthetic fixture accounts. The [isolated 837 smoke test](#pre-release-837-pricing-reconciliation-and-delivery)
@@ -324,11 +324,14 @@ The [provisioning results](#production-documentdb-principal-and-secret-verificat
 record the current secret versions and relay cleanup. AWS verified the
 [deployed IAM roles and exact secret bindings](#production-pilot-runtime-iam-verification).
 All three private Lambdas passed the [live authentication and read checks](#production-pilot-lambda-authentication-verification).
-Both synthetic accounts passed the [isolated write and account isolation rehearsal](#pre-release-documentdb-write-and-account-isolation-rehearsal).
-The [release blockers](#release-blockers) include production DocumentDB
-write tests, production-configured application isolation, workspace wiring,
-audit inputs, and legacy SMTP credential rotation. Customer identities, mailboxes, and partner
-routing are tracked in the [customer pilot activation checks](#customer-pilot-activation-checks).
+Both synthetic accounts passed the [isolated pre-release rehearsal](#pre-release-documentdb-write-and-account-isolation-rehearsal)
+and the [private production DocumentDB rehearsal](#production-documentdb-write-and-account-isolation-rehearsal).
+Compass independently verified zero fixture and probe records after cleanup.
+The [release blockers](#release-blockers) include hosted membership and
+workspace integration, production-configured pricing and claims checks,
+security sign-off, SMTP credential rotation, and deployment and rollback.
+Customer identities, mailboxes, and partner routing are tracked in the
+[customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
 [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing)
 
@@ -1218,12 +1221,7 @@ relay cleanup. All three pilot functions later passed
   principals. The temporary CloudFormation stack reached `DELETE_COMPLETE`.
   Its Lambda, IAM role, log group, and three code object versions were removed.
 
-The immediate production window was proposed for December 28, 2026,
-**8:20–9:50 a.m. ET (13:20–14:50 UTC)**. Read-only verification can use the
-deployed pilot functions. Production writes require the private candidate,
-an approved recovery point, and confirmed DBA cleanup access. The earlier
-private Session Manager relay was removed.
-[Rehearsal and proposed production window](production-pilot-proposal.md#pre-release-documentdb-write-and-account-isolation-rehearsal)
+[Pre-release rehearsal details](production-pilot-proposal.md#pre-release-documentdb-write-and-account-isolation-rehearsal)
 
 ### Production DocumentDB schema preflight
 
@@ -1237,27 +1235,41 @@ private Session Manager relay was removed.
   preflight check returned a result.
 [Verified production schema](production-pilot-proposal.md#production-documentdb-schema-preflight)
 
+### Production DocumentDB write and account isolation rehearsal
+
+Verified December 28, 2026 UTC for Harbor A and Cedar B on the private
+production candidate, run `f360-dbverify-20261228-01`.
+
+- [x] **Scoped writes and database permissions.** On production DocumentDB
+  5.0, verified account creation, first-admin and analyst signup, and
+  analyst role changes, revocation, and restoration. All 26 expected
+  database permission denials passed. The final audit found 2 accounts,
+  5 users, 4 accepted invitations, and 0 probe rows.
+- [x] **Account isolation.** The live resolver returned only each account's
+  own administrator and analyst and rejected mismatched user IDs in both
+  directions. The application checks exercised scope for teams, Employer
+  Groups, claims, file URLs, and contracts using fixture adapters. The
+  runner stopped at shared-user setup because it omitted the test password.
+  The shared-user write and sign-in passed through the private Lambdas on
+  follow-up. The five remaining application checks passed using that live
+  profile in the isolated harness, with Harbor A operator and Cedar B
+  read-only permissions.
+- [x] **Exact-key cleanup.** The temporary candidate stack reached
+  `DELETE_COMPLETE`. After explicit cleanup approval, Compass deleted the
+  11 reviewed records. An independent read-only check at 19:24:37 UTC found
+  zero fixture accounts, users, invitations, or probe rows. Existing
+  production services were unchanged.
+
+The rehearsal used a simulated inbox and fixture workspace and claims
+adapters. The hosted production candidate still needs end-to-end verification.
+[Run scope and results](production-pilot-proposal.md#production-documentdb-write-and-account-isolation-rehearsal)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Production DocumentDB write tests.** Confirm the reviewed private
-  candidate, exact fixture allowlist, zero collisions, encrypted recovery
-  point, and Calvin's private DBA cleanup path. The production schema and
-  fixture collision preflight passed. On production DocumentDB 5.0, verify
-  staff provisioning, allowed invitation
-  and user writes, and denied out-of-scope writes. Verify exact-key cleanup
-  after the run.
-  [Production schema preflight](#production-documentdb-schema-preflight) ·
-  [Passed isolated rehearsal](#pre-release-documentdb-write-and-account-isolation-rehearsal) ·
-  [Completed Lambda authentication and read checks](#production-pilot-lambda-authentication-verification)
-- [ ] **Application-level account isolation.** Use the two synthetic accounts
-  on the production-configured candidate to verify active-account scoping
-  and cross-account denials for reads and writes, including provisioning,
-  invitations, and role changes.
-  [Resource confirmations](production-pilot-proposal.md#pending-production-resource-confirmations)
 - [ ] **Production Employer Groups and team data.** The DynamoDB table,
   private S3 bucket, and document key are provisioned and verified. Confirm
   document retention and backups, the recovery rehearsal, and the document
@@ -1270,16 +1282,18 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   [Chrome workspace checks](#harbor-and-cedar-empty-workspace-chrome-check) ·
   [Hosted API rehearsal](#harbor-and-cedar-empty-workspace-verification) ·
   [Isolated writer rehearsal](#documentdb-analyst-invitations-and-role-changes)
-- [ ] **Production membership and permissions.** Connect the resolver,
-  switcher, onboarding routes, and workspace to the approved production
-  account and grant stores. Use synthetic accounts and test inboxes to
-  rehearse staff provisioning, first-admin signup, account switching, and
-  role changes. Verify the resolver reads the approved grants for the active
-  account. Recheck invitation expiry and single-use redemption, revocation,
-  restoration, session scope, cross-account denial, and staff restrictions.
+- [ ] **Hosted production membership and permissions.** The private
+  production candidate passed DocumentDB writes and the account isolation
+  rehearsal. Connect the hosted resolver, switcher, onboarding routes, and
+  workspace to the approved production account and grant stores. Use two
+  synthetic accounts and test inboxes to verify staff provisioning, first-admin
+  signup, account switching, and the active account's grants and role changes.
+  Recheck invitation expiry, single-use redemption, revocation, restoration,
+  session scope, cross-account denial, and staff restrictions.
   Verify role-scoped access to claims, files, groups, contracts, settings, and
   Analytics. Recheck default Contract Portal page access and account-data
   restrictions for people without an account.
+  [Private production DocumentDB rehearsal](#production-documentdb-write-and-account-isolation-rehearsal) ·
   [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome) ·
   [Account switching checks](#harbor-and-cedar-account-membership) ·
   [Chrome role checks](#harbor-and-cedar-chrome-rehearsal)
@@ -1308,18 +1322,12 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   authenticated CPT and HCPCS searches return facility and non-facility
   rates there before enabling Price Lookup for pilot users.
   [Pre-release Price Lookup verification](#pre-release-price-lookup-verification)
-- [ ] **Audit and decommissioning inputs.** Isolated pre-release passed
-  default review and explicitly configured denials using synthetic NCCI
-  procedure pairs and a synthetic billed-amount threshold. For the
-  production-configured candidate, confirm the approved NCCI edit data
-  and default billed-amount thresholds. Use synthetic client overrides to
-  verify review and denial behavior in private review records and the
-  returned 837.
-  Decommissioning feed work is deferred. The last staging review found
-  zero feed mappings across ten client configurations. That gate still
-  requires confirming the live index and its code, status flag, and
-  effective-date fields, then verifying full and partial service-date overlap
-  outcomes before enabling decommissioning for customer claims.
+- [ ] **Audit inputs.** Isolated pre-release passed default review and
+  explicitly configured denials using synthetic NCCI procedure pairs and a
+  synthetic billed-amount threshold. For the production-configured
+  candidate, confirm the approved NCCI edit data and default billed-amount
+  thresholds. Use synthetic client overrides to verify review and denial
+  behavior in private review records and the returned 837.
   [Pre-release 837 audit verification](#pre-release-837-audit-verification)
 - [ ] **Upload routing, processing, and delivery on the production-configured
   candidate.** Isolated pre-release passed Professional and Institutional
@@ -1381,13 +1389,11 @@ until their checks pass.
   mailboxes, any shared user's default account, and Calvin Eric's production
   staff user ID. Create each approved account with an empty workspace.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
-- [ ] **Invitation delivery.** The production sender and DNS are verified.
-  The approved reply is posted to AWS Support case `179813363300745`, which
-  shows **Customer action completed** in the last recorded check. Confirm
-  SES production sending access in `us-east-1` and the production sender
-  and HTTPS signup origin. Verify receipt and single-use redemption for
-  the approved administrator and analyst mailboxes before enabling routine
-  customer invitations.
+- [ ] **Invitation delivery.** The production sender, DNS, and SES
+  production sending access in `us-east-1` are verified. Confirm the
+  configured sender and HTTPS signup origin. Verify receipt and single-use
+  redemption for the approved administrator and analyst mailboxes before
+  enabling routine customer invitations.
   [SES evidence](#production-ses-identity-and-sending-access) ·
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles)
 - [ ] **Customer claims routing.** Confirm the authoritative production
@@ -1399,6 +1405,11 @@ until their checks pass.
   and outbound delivery.
   [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
+- [ ] **Decommissioning activation is deferred.** The last staging review
+  found zero feed mappings across ten client configurations. Before enabling
+  the rule for customer claims, confirm the live index and its code, status
+  flag, and effective-date fields, then verify full and partial service-date
+  overlap outcomes.
 
 ### Security release checks
 
@@ -1767,7 +1778,8 @@ from Secrets Manager and authenticated to SES through its scoped IAM role.
 The [legacy mail hotfix and rollback rehearsal](#pre-release-legacy-mail-hotfix-and-rollback)
 also verified the production application's legacy invitation and signup
 handlers in isolation. The production sender was verified after this
-rehearsal. AWS sending approval and credential disablement remain pending.
+rehearsal. AWS production sending is enabled. Credential disablement
+remains pending.
 [Production SES setup](#production-ses-identity-and-sending-access) ·
 [Production SMTP rotation runbook](production-smtp-rotation.md)
 
@@ -1804,8 +1816,9 @@ edbadb628244ae11ae19de0c27ec772cf2309c216350aad11f1fcba0de53c010  smtp-hotfix-so
   absent. The temporary stack, fixture database, and database user were
   removed. The shared pre-release middleware kept its prior deployed digest.
 
-The live production baseline, database transaction support, production SES
-configuration, and cutover approvals still need confirmation. Rotation or
+The live production API baseline, transaction support for the selected
+mail cutover, sender configuration, and cutover approvals still need
+confirmation. SES production sending access is enabled. Rotation or
 revocation of the previous SMTP credential remains a release blocker.
 [Production SMTP rotation runbook](production-smtp-rotation.md) ·
 [Release blockers](#release-blockers)
@@ -1840,9 +1853,10 @@ is `invitations@notify.fiducia360.io`.
   sample invitation, and the approved estimate of up to 20 invitations per
   active onboarding day. The case showed **Customer action completed** after
   posting. [AWS Support case 179813363300745](https://support.console.aws.amazon.com/support/home#/case/?displayId=179813363300745&language=en)
-- [ ] **Sending approval.** Confirm that AWS grants production access and
-  that the region is out of the SES sandbox before enabling production
-  invitation delivery. [SES account dashboard](https://us-east-1.console.aws.amazon.com/ses/home?region=us-east-1#/account)
+- [x] **Sending approval.** A read-only SES `GetAccount` check in account
+  `788082721267` on December 28, 2026 at 19:35 UTC returned
+  `ProductionAccessEnabled: true` and `SendingEnabled: true` in `us-east-1`.
+  [SES account dashboard](https://us-east-1.console.aws.amazon.com/ses/home?region=us-east-1#/account)
 - [ ] **SMTP cutover and credential rotation.** Run the production canary
   after cutover approval. Rotate or revoke the previous credential after
   the canary passes.
@@ -2045,10 +2059,10 @@ and each partner's 999 preference.
 - [ ] Close the technical release blockers and confirm the production hostname,
   release owner, and rollback owner. Customer accounts and user onboarding can
   follow production go-live.
-- [ ] Before the SMTP cutover, confirm AWS granted SES production access,
-  verify the approved sender and smoke mailbox, and confirm the scoped role,
-  secret, live API baseline, and database transaction support. Match the
-  selected artifacts to the rehearsed checksums.
+- [ ] Before the SMTP cutover, use the verified SES production sending
+  access in `us-east-1`. Verify the configured sender and smoke mailbox,
+  and confirm the scoped role, secret, live API baseline, and database
+  transaction support. Match the selected artifacts to the rehearsed checksums.
   [Verified artifacts](#pre-release-legacy-mail-hotfix-and-rollback) ·
   [SMTP cutover steps](production-smtp-rotation.md#production-cutover-after-approval)
 - [ ] Record frontend, middleware, and Java SHAs, artifact checksums, deployed

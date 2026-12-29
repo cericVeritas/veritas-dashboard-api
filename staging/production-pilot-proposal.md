@@ -34,8 +34,10 @@ fixtures after cleanup. The [production Contract Portal stack](#production-contr
 created the verified contract registry, change-history table, and four
 scoped IAM roles. The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime)
 verified account-scoped role selection, rate changes and denials, and change
-history. The production runtime binding and the other
-[go-live checks](README.md#release-blockers) are pending.
+history. The [production Contract Portal runtime](#verified-paused-production-contract-portal-runtime)
+now has verified table and role bindings and is paused at zero reserved
+concurrency. Activation and the other [go-live checks](README.md#release-blockers)
+are pending.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -489,18 +491,17 @@ can read their own registry and history. Writers can read their own registry
 for revision checks and write registry and history changes in a transaction
 within their own partition and history prefix.
 
-The `PortalAssumeRolePolicy` managed policy (`v1`) matches
-the reviewed policy. IAM reported zero attachments and zero uses as a
-permissions boundary.
+The `PortalAssumeRolePolicy` managed policy (`v1`) matched
+the reviewed policy at storage provisioning. IAM then reported zero
+attachments and zero uses as a permissions boundary. The [production runtime
+verification](#verified-paused-production-contract-portal-runtime) confirms its sole current attachment.
 
 `arn:aws:iam::788082721267:policy/fiducia360-production-contract-portal-PortalAssumeRolePolicy-cwBvNXaMyyfi`
 
 The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime)
-verified scoped role selection using its own tables and roles. Production
-runtime integration is pending. Bind the verified production tables and
-role ARNs, and attach the managed policy to `fiducia360-production-portal-runtime`
-during the approved integration. Repeat the isolation and rate-permission
-checks on the final artifact with synthetic records.
+verified scoped role selection using its own tables and roles. The
+[paused production runtime](#verified-paused-production-contract-portal-runtime) now references the
+verified production tables and scoped roles.
 
 [CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-portal%2F4b396be0-032e-11f2-b944-0efff11cdf1b) · [Readiness checklist](README.md#production-contract-portal-storage-and-iam)
 
@@ -528,9 +529,35 @@ passed, and all 28 Chrome API requests stayed on the same origin.
 
 The two deactivated contracts and their six history records are retained
 in isolated pre-release for verification. Production table metadata matched
-the baseline, and the production assume-role policy still had zero attachments.
+the baseline, and the production assume-role policy was unattached at the
+end of that pre-release run.
 
 [Isolated pre-release CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-contract-scope%2F0d89bce0-0334-11f2-b4df-0affecfb5f95) · [Scoped runtime checklist](README.md#pre-release-contract-portal-scoped-runtime)
+
+#### Verified paused production Contract Portal runtime
+
+Verified December 29, 2026 at 03:34 UTC after executing
+`contract-portal-runtime-review-20261229t032618z`. The stack reached
+`CREATE_COMPLETE` for all three resources. AWS reported
+`fiducia360-production-contract-runtime-web` as `Active`.
+
+| Verification | Result |
+| --- | --- |
+| Lambda checksum | AWS `CodeSha256` matched the approved package. SHA-256 `e7e4d6bf9e0bcda9db8363c0c1d3810bef2ba629f8cd3d0771538650559c9329`. The package is pinned to S3 object version `WS35mCgfYbZdB1kpm5bMUETtbC0NY0z2`. |
+| DynamoDB bindings | `CONTRACT_TABLE` points to `fiducia360-production-contract-portal-registry`. `CONTRACT_HISTORY_TABLE` points to `fiducia360-production-contract-portal-history`. |
+| Scoped IAM roles | The Lambda configuration contains the exact reader and writer ARNs for `f360-pilot-a` and `f360-pilot-b` recorded in the [storage and IAM verification](#production-contract-portal-storage-and-iam). |
+| Managed policy | `PortalAssumeRolePolicy` is still version `v1`. Its sole attachment is `fiducia360-production-portal-runtime`. |
+| Invocation | Reserved concurrency is `0`. AWS found no function URL, invocation policy, or event source mapping. |
+
+The account map is empty, and contract writes and claims intake are disabled.
+Contract Portal activation is pending. Publish and pin the production
+membership resolver version, approve and bind the production signing secret,
+and approve the same-origin route and invocation settings. Verify synthetic
+sign-in, role selection, account isolation, and transactional change history
+on the final release artifact during the approved activation. Existing
+production services were unchanged.
+
+[Production runtime CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Runtime readiness checks](README.md#verified-paused-production-contract-portal-runtime)
 
 #### Pending production resource confirmations
 
@@ -542,12 +569,13 @@ the baseline, and the production assume-role policy still had zero attachments.
   both contract labels render in Chrome, foreign contracts are denied, and
   the UI and API enforce administrator and analyst rate permissions.
   [Contract Portal release check](README.md#release-blockers)
-- [ ] Integrate the verified Contract Portal tables and scoped IAM roles into
-  the production-configured release. Bind the two table references, attach
-  the policy to the approved portal runtime during integration, and verify
-  role selection and transactional history for both synthetic accounts.
-  [Pre-release scoped runtime results](#pre-release-contract-portal-scoped-runtime) ·
-  [Verified Contract Portal resources](#production-contract-portal-storage-and-iam)
+- [ ] Activate the verified paused Contract Portal runtime. Publish the
+  production membership resolver version, approve the signing secret and
+  same-origin route, and approve invocation settings. Verify scoped role
+  selection and transactional history for both synthetic accounts during
+  the approved activation.
+  [Verified paused runtime](#verified-paused-production-contract-portal-runtime) ·
+  [Pre-release scoped runtime results](#pre-release-contract-portal-scoped-runtime)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
   DynamoDB and private S3 bindings on the final release artifact.

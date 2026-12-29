@@ -335,8 +335,9 @@ Compass and AWS checks confirmed zero fixtures after cleanup. AWS verified
 the [production Contract Portal tables and IAM roles](#production-contract-portal-storage-and-iam).
 The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime) passed admin
 rate changes, analyst write denials, and account and history isolation.
-The [release blockers](#release-blockers) include production Contract Portal
-runtime integration, final artifact and production route verification,
+AWS verified the [paused production Contract Portal runtime](#verified-paused-production-contract-portal-runtime).
+The [release blockers](#release-blockers) include Contract Portal activation,
+final artifact and production route verification,
 production-configured pricing and claims checks,
 security sign-off, SMTP cutover and credential rotation, and deployment
 and rollback.
@@ -1360,11 +1361,9 @@ resources reached `CREATE_COMPLETE`.
   trust and permissions on the registry partition and history key prefix.
   The writer policies permit rate changes and history inserts only inside
   a transaction.
-- [x] **Unattached runtime policy.** IAM verified `PortalAssumeRolePolicy`
-  has zero attachments and zero uses as a permissions boundary.
-
-The [pre-release scoped runtime](#pre-release-contract-portal-scoped-runtime) passed.
-[Production runtime integration](#release-blockers) remains open.
+- [x] **Runtime policy.** IAM verified `PortalAssumeRolePolicy` was
+  unattached at storage provisioning. The [runtime deployment](#verified-paused-production-contract-portal-runtime)
+  verified its sole attachment to `fiducia360-production-portal-runtime`.
 
 [CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-portal%2F4b396be0-032e-11f2-b944-0efff11cdf1b) · [Verified schemas, role ARNs, and policy](production-pilot-proposal.md#production-contract-portal-storage-and-iam)
 
@@ -1394,9 +1393,31 @@ and Cedar B accounts.
   completed 28 same-origin API requests with zero page errors.
 
 The pre-release contracts are inactive. The production table metadata
-matched the baseline and the production policy still had zero attachments.
+matched the baseline and the production policy was unattached at the end
+of that pre-release run.
 
 [Isolated pre-release CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-contract-scope%2F0d89bce0-0334-11f2-b4df-0affecfb5f95) · [Hosted pre-release results](production-pilot-proposal.md#pre-release-contract-portal-scoped-runtime)
+
+### Verified paused production Contract Portal runtime
+
+Verified December 29, 2026 at 03:34 UTC after executing
+`contract-portal-runtime-review-20261229t032618z`.
+
+- [x] **Lambda checksum.** `fiducia360-production-contract-runtime-web` matches the
+  approved ZIP SHA-256 `e7e4d6bf9e0bcda9db8363c0c1d3810bef2ba629f8cd3d0771538650559c9329`.
+- [x] **Table and role bindings.** `CONTRACT_TABLE` and
+  `CONTRACT_HISTORY_TABLE` reference the production registry and
+  change-history tables. The Lambda environment matches all four approved
+  reader and writer ARNs for `f360-pilot-a` and `f360-pilot-b`.
+- [x] **Managed policy attachment.** `PortalAssumeRolePolicy` has one
+  attachment, to `fiducia360-production-portal-runtime`.
+- [x] **Paused invocation.** Reserved concurrency is `0`. The function
+  has no URL, invocation policy, or event source mapping. The account map
+  is empty, and contract writes and claims intake are disabled.
+
+[Production Contract Portal activation](#release-blockers) remains open.
+
+[Production runtime CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Lambda, table, and IAM bindings](production-pilot-proposal.md#verified-paused-production-contract-portal-runtime)
 
 ### Release blockers
 
@@ -1404,13 +1425,14 @@ Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Production Contract Portal runtime integration.** The scoped runtime
-  passed in isolated pre-release. Configure the verified production registry
-  and history tables and reader and writer role ARNs. Attach the managed
-  policy during the approved production integration. Verify both contract
-  and history isolation and atomic rate-change history on the final artifact.
-  [Pre-release runtime results](#pre-release-contract-portal-scoped-runtime) ·
-  [Verified Contract Portal resources](#production-contract-portal-storage-and-iam)
+- [ ] **Production Contract Portal activation.** The deployed runtime is
+  paused at zero reserved concurrency. Publish and pin the membership
+  resolver, approve and bind the production signing secret, and approve the
+  same-origin route and invocation settings. Verify contract and history
+  isolation and atomic rate changes on the final artifact with synthetic
+  accounts during the approved activation.
+  [Verified paused runtime](#verified-paused-production-contract-portal-runtime) ·
+  [Pre-release runtime results](#pre-release-contract-portal-scoped-runtime)
 - [ ] **Final Contract Portal response and rate permissions.** Hosted and
   isolated pre-release Chrome checks passed. On the final release artifact, verify that
   the production-configured response includes `appliesTo` and the rate

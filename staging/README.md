@@ -336,8 +336,10 @@ the [production Contract Portal tables and IAM roles](#production-contract-porta
 The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime) passed admin
 rate changes, analyst write denials, and account and history isolation.
 AWS verified the [paused production Contract Portal runtime](#verified-paused-production-contract-portal-runtime).
-The [release blockers](#release-blockers) include Contract Portal activation,
-final artifact and production route verification,
+The [published production membership resolver](#published-production-membership-resolver)
+passed a direct read-only DocumentDB check over private TLS.
+The [release blockers](#release-blockers) include production routing,
+Contract Portal activation, final artifact verification,
 production-configured pricing and claims checks,
 security sign-off, SMTP cutover and credential rotation, and deployment
 and rollback.
@@ -1419,6 +1421,31 @@ Verified December 29, 2026 at 03:34 UTC after executing
 
 [Production runtime CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Lambda, table, and IAM bindings](production-pilot-proposal.md#verified-paused-production-contract-portal-runtime)
 
+### Published production membership resolver
+
+Verified December 29, 2026 at 03:54 UTC after CloudFormation executed
+`membership-resolver-review-20261229t034859z` and reached `UPDATE_COMPLETE`.
+
+- [x] **Published version.** `arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-resolver:1`.
+- [x] **Checksum.** AWS `CodeSha256` matched the approved package's base64
+  SHA-256 `GADD5s8bnayUucm3lKVBIpYw+Gfy4eV9ulxkI98tQJk=`.
+- [x] **Secret binding.** The resolver role reads only
+  `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB`
+  through the private endpoint `vpce-018e746480afdacdc`. `AWSCURRENT`
+  points to `fiducia360-docdb-pilot-resolver-20261228-v1`.
+- [x] **Private TLS read.** Version `1` queried `veritas.users` on
+  `docdb-2025-07-17-18-51-07` over certificate-validated TLS. An unallocated
+  synthetic identity returned an empty lookup and an unmapped account
+  returned an empty team roster. The checks made zero DocumentDB writes.
+- [x] **Existing services.** The membership writer and account provisioner kept
+  their existing revisions. Contract Portal remains paused at zero reserved
+  concurrency.
+- [ ] **Production routing.** Approve the same-origin route and scoped
+  invocation permissions, pin the qualified resolver ARN on the production caller,
+  and verify sign-in and account isolation through that route.
+
+[Resolver CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fmembership-resolver-review-20261229t034859z%2Fbcf2d41d-7c56-4917-be91-a859ce004b41) · [Resolver bindings](production-pilot-proposal.md#published-production-membership-resolver)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
@@ -1426,11 +1453,12 @@ verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
 - [ ] **Production Contract Portal activation.** The deployed runtime is
-  paused at zero reserved concurrency. Publish and pin the membership
-  resolver, approve and bind the production signing secret, and approve the
-  same-origin route and invocation settings. Verify contract and history
+  paused at zero reserved concurrency. Pin the published resolver,
+  approve and bind the production signing secret, and approve the
+  same-origin route and scoped invocation settings. Verify contract and history
   isolation and atomic rate changes on the final artifact with synthetic
   accounts during the approved activation.
+  [Published resolver](#published-production-membership-resolver) ·
   [Verified paused runtime](#verified-paused-production-contract-portal-runtime) ·
   [Pre-release runtime results](#pre-release-contract-portal-scoped-runtime)
 - [ ] **Final Contract Portal response and rate permissions.** Hosted and

@@ -36,8 +36,10 @@ scoped IAM roles. The [isolated pre-release runtime](#pre-release-contract-porta
 verified account-scoped role selection, rate changes and denials, and change
 history. The [production Contract Portal runtime](#verified-paused-production-contract-portal-runtime)
 now has verified table and role bindings and is paused at zero reserved
-concurrency. Activation and the other [go-live checks](README.md#release-blockers)
-are pending.
+concurrency. The [published production membership resolver](#published-production-membership-resolver)
+passed a direct private TLS read. Production routing, Contract Portal
+activation, and the other [go-live checks](README.md#release-blockers) are
+pending.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -550,14 +552,34 @@ Verified December 29, 2026 at 03:34 UTC after executing
 | Invocation | Reserved concurrency is `0`. AWS found no function URL, invocation policy, or event source mapping. |
 
 The account map is empty, and contract writes and claims intake are disabled.
-Contract Portal activation is pending. Publish and pin the production
-membership resolver version, approve and bind the production signing secret,
+Contract Portal activation is pending. Pin the [published membership resolver](#published-production-membership-resolver)
+to the production caller, approve and bind the production signing secret,
 and approve the same-origin route and invocation settings. Verify synthetic
 sign-in, role selection, account isolation, and transactional change history
 on the final release artifact during the approved activation. Existing
 production services were unchanged.
 
 [Production runtime CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Runtime readiness checks](README.md#verified-paused-production-contract-portal-runtime)
+
+#### Published production membership resolver
+
+CloudFormation finished `membership-resolver-review-20261229t034859z` at 03:54 UTC
+on December 29, 2026 with `UPDATE_COMPLETE`.
+
+| Verification | Result |
+| --- | --- |
+| Qualified Lambda ARN | `arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-resolver:1` |
+| Verified artifact | Lambda `CodeSha256` matched `GADD5s8bnayUucm3lKVBIpYw+Gfy4eV9ulxkI98tQJk=` (base64 SHA-256) for the approved S3 object version `C.6RrgsuH7ihDCMURjZQ3mPYJRJ2avr1`. |
+| Read-only secret binding | The role `fiducia360-prod-pilot-membership-resolver` can retrieve `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB` through `vpce-018e746480afdacdc`. The resolver read `AWSCURRENT`, verified as `fiducia360-docdb-pilot-resolver-20261228-v1`. |
+| Private TLS read | A direct invocation of version `1` authenticated to `docdb-2025-07-17-18-51-07` and queried `veritas.users` over private, certificate-validated TLS. The synthetic identity returned an empty lookup, and an unmapped account returned an empty team roster. The smoke test made zero DocumentDB writes. |
+
+The account-to-client map is empty. The membership writer and account
+provisioner retained their verified revisions, and Contract Portal remains
+paused at zero reserved concurrency. Approve the production same-origin
+route and scoped invocation permissions, pin version `1` on the caller,
+and verify routed sign-in and account isolation before activation.
+
+[Resolver CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fmembership-resolver-review-20261229t034859z%2Fbcf2d41d-7c56-4917-be91-a859ce004b41) · [Resolver readiness checks](README.md#published-production-membership-resolver)
 
 #### Pending production resource confirmations
 
@@ -569,11 +591,12 @@ production services were unchanged.
   both contract labels render in Chrome, foreign contracts are denied, and
   the UI and API enforce administrator and analyst rate permissions.
   [Contract Portal release check](README.md#release-blockers)
-- [ ] Activate the verified paused Contract Portal runtime. Publish the
-  production membership resolver version, approve the signing secret and
-  same-origin route, and approve invocation settings. Verify scoped role
-  selection and transactional history for both synthetic accounts during
-  the approved activation.
+- [ ] Activate the verified paused Contract Portal runtime. Pin the published
+  resolver ARN, approve and bind the signing secret, and approve the same-origin
+  route and scoped invocation settings. Verify scoped role selection and
+  transactional history for both synthetic accounts during the approved
+  activation.
+  [Published resolver](#published-production-membership-resolver) ·
   [Verified paused runtime](#verified-paused-production-contract-portal-runtime) ·
   [Pre-release scoped runtime results](#pre-release-contract-portal-scoped-runtime)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,

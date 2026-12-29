@@ -48,7 +48,10 @@ function resolveAccountSession(user, accounts, accountClients, acceptsIdentity =
 }
 
 function mongoAccountMembershipDirectory({ loadConnection, accountClients, connect = openMembershipConnection,
-  acceptsIdentity = isMongoFixture, includeInactiveReaders = false }) {
+  acceptsIdentity = isMongoFixture, includeInactiveReaders = false, enforceAccountClient = false }) {
+  const projection = enforceAccountClient ? { ...accountProjection, clientId: 1 } : accountProjection;
+  const accountAllowed = (account, accountId) => Boolean(account) && (!enforceAccountClient ||
+    (account.active === true && account.clientId === accountClients.get(accountId)));
   let connection;
   function database() {
     connection ??= loadConnection().then(connect).then(({ db }) => db).catch(error => {
@@ -69,16 +72,17 @@ function mongoAccountMembershipDirectory({ loadConnection, accountClients, conne
     const ids = accountIds(user, accountClients);
     const accounts = ids.length ? await db.collection('accounts').find({
       _id: { $in: ids.map(accountId => new ObjectId(accountId)) },
-    }, { projection: accountProjection, maxTimeMS: 3000 }).toArray() : [];
-    return resolveAccountSession(user, accounts, accountClients, acceptsIdentity);
+    }, { projection, maxTimeMS: 3000 }).toArray() : [];
+    const allowedAccounts = accounts.filter(account => accountAllowed(account, objectId(account._id)));
+    return resolveAccountSession(user, allowedAccounts, accountClients, acceptsIdentity);
   }
 
   async function listMembers(accountId) {
     if (!accountClients.has(accountId)) return [];
     const db = await database();
     const account = await db.collection('accounts').findOne({ _id: new ObjectId(accountId) },
-      { projection: accountProjection, maxTimeMS: 3000 });
-    if (!account || account.active === false) return [];
+      { projection, maxTimeMS: 3000 });
+    if (!accountAllowed(account, accountId) || account.active === false) return [];
     const users = await db.collection('users').find({
       accountId: new ObjectId(accountId), active: true,
     }, { projection: userProjection, maxTimeMS: 3000 }).toArray();

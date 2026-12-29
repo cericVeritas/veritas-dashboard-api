@@ -2345,6 +2345,33 @@ authoritative registry, each production SFTP connection and folder access,
 and each partner's 999 preference.
 [Customer activation checks](#customer-pilot-activation-checks)
 
+### Rebuild the zero-user candidate
+
+Check out the pinned `fiducia360-redesign` commits for the frontend and API
+in clean directories. Use Node.js `22.24.0`, pnpm `10.11.0`, and PowerShell
+`7`. Install from the committed lockfiles.
+
+```powershell
+# In the frontend checkout
+pnpm install --frozen-lockfile
+pnpm test
+$env:REACT_APP_PUBLIC_SIGNUP_ENABLED = 'true'
+pnpm run build:pre-release
+Remove-Item Env:REACT_APP_PUBLIC_SIGNUP_ENABLED
+
+# In the API checkout
+npm --prefix staging ci --omit=dev
+npm --prefix staging test
+pwsh -NoProfile -File staging/package-zero-user-candidate.ps1 -FrontendPath ../veritas-dashboard -OutputDirectory ../fiducia360-release
+```
+
+The pre-release build mode uses a relative API URL. The packaging command
+writes portal, resolver, and signup writer ZIPs plus a manifest recording
+both Git revisions, the public DocumentDB CA digest, and the archive
+checksums. The portal ZIP serves the exact frontend source revision from
+`/revision.txt`. The rebuild is local and requires a separate production
+deployment review. [Verified production portal v2](#portal-v2-accountless-go-live-smoke-test)
+
 ### Deployment
 
 - [ ] Close the technical release blockers and confirm the launch window,

@@ -15,6 +15,7 @@ const { legacyFlatFileUpload } = require('./legacyFlatFileUpload.cjs');
 const { createExpressSessions, verifySessionLogin } = require('./expressSessions.cjs');
 const { CLIENT_ID, organizationClientMap, syntheticSessionUser } = require('./membership.cjs');
 const { FEATURE_ROLES, featureAccess } = require('../services/featureRoles.cjs');
+const { createPublicSignupApi, isPublicSignup, signupUnavailable } = require('./publicSignupApi.cjs');
 
 const invocation = new LambdaClient();
 const directory = new DynamoDBClient();
@@ -23,6 +24,21 @@ const pilotResolverArn = process.env.PILOT_MONGO_RESOLVER_ARN;
 const pilotWriterArn = process.env.PILOT_MONGO_WRITER_ARN;
 const pilotProvisionerArn = process.env.PILOT_MONGO_PROVISIONER_ARN;
 const stageResolverArn = process.env.STAGING_MONGO_RESOLVER_ARN;
+const productionAccounts = process.env.FIDUCIA360_MEMBERSHIP_SOURCE === 'production-accounts';
+const productionResolverArn = process.env.PRODUCTION_ACCOUNT_RESOLVER_ARN;
+const contractWritesEnabled = !productionAccounts || process.env.CONTRACT_WRITES_ENABLED === 'true';
+if (productionAccounts && (
+  process.env.FIDUCIA360_SESSION_ENVIRONMENT !== 'production' ||
+  !/^arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-resolver:[1-9][0-9]*$/.test(productionResolverArn ?? '') ||
+  stageResolverArn || pilotResolverArn || process.env.SESSION_DIRECTORY_TABLE ||
+  process.env.FIXTURE_CLIENT_A || process.env.FIXTURE_CLIENT_B ||
+  !process.env.ACCOUNT_WORKSPACE_TABLE || !process.env.WORKSPACE_DOCUMENTS_BUCKET ||
+  process.env.WORKSPACE_DOCUMENTS_BUCKET === process.env.CLAIMS_BUCKET ||
+  Boolean(process.env.CONTRACT_TABLE) !== Boolean(process.env.CONTRACT_HISTORY_TABLE)
+)) throw new Error('Invalid production account workspace configuration.');
+const productionClients = productionAccounts
+  ? require('./productionAccountMembership.cjs').productionClientMap(process.env.PRODUCTION_ACCOUNT_CLIENTS)
+  : new Map();
 if (pilotWriterArn && (!pilotResolverArn ||
     !/^arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-writer$/.test(pilotWriterArn))) {
   throw new Error('The pilot membership writer requires the isolated account resolver.');
@@ -47,7 +63,34 @@ async function invokeMembership(arn, payload) {
   if (response.FunctionError || !response.Payload) throw new Error('Account membership function unavailable.');
   return JSON.parse(Buffer.from(response.Payload).toString('utf8'));
 }
-const managedMembership = mongoResolverArn ? {
+
+const signupWriterArn = process.env.PUBLIC_SIGNUP_WRITER_ARN;
+function configuredPublicSignup() {
+  if (!signupWriterArn) return null;
+  if (!productionAccounts ||
+      !/^arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-writer:[1-9][0-9]*$/.test(signupWriterArn)) {
+    throw new Error('Public signup requires the qualified production membership writer.');
+  }
+  const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
+  const mail = new SESv2Client({ maxAttempts: 1 });
+  return createPublicSignupApi({
+    invoke: payload => invokeMembership(signupWriterArn, payload),
+    send: message => mail.send(new SendEmailCommand(message), { abortSignal: AbortSignal.timeout(5000) }),
+    from: process.env.PUBLIC_SIGNUP_EMAIL_FROM,
+    portalOrigin: process.env.PUBLIC_SIGNUP_PORTAL_ORIGIN,
+  });
+}
+const publicSignup = configuredPublicSignup();
+
+const managedMembership = productionAccounts ? {
+  owns: require('./productionAccountMembership.cjs').acceptsProductionIdentity,
+  ownsAccount: accountId => productionClients.has(accountId),
+  request: payload => invokeMembership(productionResolverArn, payload),
+  async listMembers(accountId) {
+    if (!productionClients.has(accountId)) return [];
+    return (await this.request({ action: 'team', accountId })).records;
+  },
+} : mongoResolverArn ? {
   owns: pilotScope?.pilotDirectoryIdentity(pilotSlots) ?? require('./mongoAccountMembership.cjs').isMongoFixture,
   ownsAccount: accountId => pilotClients.has(accountId),
   request: payload => invokeMembership(mongoResolverArn, payload),
@@ -62,6 +105,12 @@ const managedMembership = mongoResolverArn ? {
   },
 } : null;
 const storage = claimsStorage(process.env.CLAIMS_BUCKET, process.env.TRANSACTION_TABLE);
+const workspaceDocuments = productionAccounts ? claimsStorage(process.env.WORKSPACE_DOCUMENTS_BUCKET) : storage;
+const workspaceAssets = productionAccounts ? {
+  ...storage,
+  stage: workspaceDocuments.stage,
+  download: workspaceDocuments.download,
+} : storage;
 const fixtureClients = [process.env.FIXTURE_CLIENT_A, process.env.FIXTURE_CLIENT_B].filter(Boolean);
 const syntheticUploadBucket = process.env.SYNTHETIC_UPLOAD_BUCKET;
 if (syntheticUploadBucket && (process.env.FIDUCIA360_SESSION_ENVIRONMENT !== 'pre-release'
@@ -96,7 +145,8 @@ const canOnboard = id => onboardingStaff.has(id) || managedMembership?.canProvis
 const workspace = process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'mongodb' && process.env.ACCOUNT_WORKSPACE_TABLE
   ? require('./accountWorkspace.cjs').createAccountWorkspace({ directory,
     directoryTable: process.env.SESSION_DIRECTORY_TABLE, workspaceTable: process.env.ACCOUNT_WORKSPACE_TABLE,
-    sendInvitation: configuredInvitationSender(), assets: storage, managedMembership, onboardingClients, canOnboard }) : null;
+    sendInvitation: productionAccounts ? undefined : configuredInvitationSender(),
+    assets: workspaceAssets, managedMembership, onboardingClients, canOnboard }) : null;
 function configuredInvitationSender() {
   if (!process.env.INVITATION_MAIL_FROM) return undefined;
   const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
@@ -126,7 +176,8 @@ const claimIntakeEnabled = process.env.CLAIMS_INTAKE_DISABLED !== 'true';
 const contractTable = process.env.CONTRACT_TABLE;
 const contractHistoryTable = process.env.CONTRACT_HISTORY_TABLE;
 const contractRoleBindings = process.env.CONTRACT_PORTAL_ROLES;
-if (contractRoleBindings && !(contractTable && contractHistoryTable)) {
+if ((contractRoleBindings && !(contractTable && contractHistoryTable)) ||
+    (productionAccounts && contractTable && !contractRoleBindings)) {
   throw new Error('Invalid Contract Portal role configuration.');
 }
 const contracts = contractTable && contractHistoryTable && !contractRoleBindings
@@ -166,6 +217,22 @@ function getSigningKey() {
 
 function createSessions() {
   const source = process.env.FIDUCIA360_MEMBERSHIP_SOURCE ?? 'synthetic';
+  if (productionAccounts) {
+    return createExpressSessions({
+      getSigningKey,
+      allowedClients: new Set(productionClients.values()),
+      enableAccounts: true,
+      claimIntakeEnabled,
+      contractWritesEnabled,
+      session: { issuer: 'fiducia360-production', audience: 'fiducia360-production-api' },
+      async getUser(identifier, subjectId) {
+        return (await managedMembership.request({ action: 'lookup', identifier, subjectId })).record;
+      },
+      async getLoginUser(identifier, password) {
+        return (await managedMembership.request({ action: 'login', identifier, password })).record;
+      },
+    });
+  }
   if (source === 'mongodb') {
     const secret = process.env.MEMBERSHIP_MONGO_SECRET;
     if (!secret || process.env.SESSION_DIRECTORY_TABLE || process.env.FIXTURE_CLIENT_A || process.env.FIXTURE_CLIENT_B) {
@@ -244,6 +311,10 @@ exports.handler = async (event, context) => {
   // are sent before the browser includes the authentication token.
   if (method === 'OPTIONS') return { statusCode: 204, headers, body: '' };
   try {
+    if (method === 'POST' && isPublicSignup(path)) {
+      const response = publicSignup ? await publicSignup(event) : signupUnavailable;
+      return send(response.statusCode, response.body);
+    }
     if (workspace && method === 'POST' && path === '/api/account-invitations/accept') {
       const accepted = await workspace.handle(event);
       return send(accepted.statusCode, accepted.body);
@@ -331,6 +402,10 @@ exports.handler = async (event, context) => {
         : { totals: result.totals, options: result.options, rankings: result.rankings });
     }
     if (path === '/api/pricing/lookup' && method === 'GET') {
+      if (hasFeature(FEATURE_ROLES.contractPortal) &&
+          !Object.values(FEATURE_ROLES).some(role => role !== FEATURE_ROLES.contractPortal && hasFeature(role))) {
+        return forbidden();
+      }
       const codes = parseProcedureCodes(event.queryStringParameters?.codes);
       if (!codes) return send(400, { error: 'Enter up to 20 valid five-character CPT or HCPCS codes.' });
       if (!pricingSearch) return send(503, { error: 'Pricing lookup is unavailable.' });
@@ -358,6 +433,7 @@ exports.handler = async (event, context) => {
         set(key, value) { headers[key.toLowerCase()] = value; },
         json(value) { return send(this.statusCode, value); },
       };
+      if (productionAccounts && !process.env.SUBMISSION_LIST_ARN) return send(503, { error: 'Claims submissions are unavailable.' });
       const list = createSubmissionsHandler({
         organizationClients: new Map([[subject.organizationId, subject.clientId]]),
         findMembership: async (id, org) => id === subject.id && org === subject.organizationId,

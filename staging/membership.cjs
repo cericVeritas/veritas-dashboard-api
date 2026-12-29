@@ -9,9 +9,9 @@ function objectId(value) {
   return typeof id === 'string' && OBJECT_ID.test(id) ? id.toLowerCase() : null;
 }
 
-function organizationClientMap(raw) {
+function organizationClientMap(raw, { allowEmpty = false } = {}) {
   const mapping = JSON.parse(raw ?? 'null');
-  if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping) || !Object.keys(mapping).length) {
+  if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping) || (!allowEmpty && !Object.keys(mapping).length)) {
     throw new Error('A portal organization client mapping is required.');
   }
   const organizations = new Map();

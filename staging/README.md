@@ -333,8 +333,10 @@ stores. Independent cleanup checks found zero fixtures or probes. The
 verified the `appliesTo` fix and contract isolation for both accounts.
 Compass and AWS checks confirmed zero fixtures after cleanup. AWS verified
 the [production Contract Portal tables and IAM roles](#production-contract-portal-storage-and-iam).
-The [release blockers](#release-blockers) include Contract Portal runtime
-integration, final artifact and production route verification,
+The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime) passed admin
+rate changes, analyst write denials, and account and history isolation.
+The [release blockers](#release-blockers) include production Contract Portal
+runtime integration, final artifact and production route verification,
 production-configured pricing and claims checks,
 security sign-off, SMTP cutover and credential rotation, and deployment
 and rollback.
@@ -1361,9 +1363,40 @@ resources reached `CREATE_COMPLETE`.
 - [x] **Unattached runtime policy.** IAM verified `PortalAssumeRolePolicy`
   has zero attachments and zero uses as a permissions boundary.
 
-The [Contract Portal runtime integration](#release-blockers) remains open.
+The [pre-release scoped runtime](#pre-release-contract-portal-scoped-runtime) passed.
+[Production runtime integration](#release-blockers) remains open.
 
 [CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-portal%2F4b396be0-032e-11f2-b944-0efff11cdf1b) · [Verified schemas, role ARNs, and policy](production-pilot-proposal.md#production-contract-portal-storage-and-iam)
+
+### Pre-release Contract Portal scoped runtime
+
+Verified December 29, 2026 at 03:06 UTC in the isolated
+`fiducia360-pre-release-contract-scope` stack with synthetic Harbor A
+and Cedar B accounts.
+
+- [x] **Scoped runtime.** The portal used the isolated registry and history
+  tables and assumed an account-specific reader or writer role according
+  to the authenticated account and operation. AWS verified all four role
+  policies. The base runtime role had no direct contract-table access.
+- [x] **Admin rate changes.** Both admins created, edited, and deactivated
+  their own contracts. Harbor A changed its Member rate from $125.05 to $130.25.
+  Cedar B changed its Provider rate from 165% to 170.5% of billed charges.
+- [x] **Analyst permissions and account isolation.** Both analysts could
+  view their own contract and history. Create, edit, and deactivate returned
+  HTTP `403`. Peer contract and history reads and peer admin writes returned
+  HTTP `404` in both directions. Unauthorized account switching returned
+  HTTP `403`.
+- [x] **Change history.** Chrome displayed the account’s history. DynamoDB
+  verified three revisions per contract with the correct actor, UTC
+  timestamp, and before-and-after rate values. Denied writes added zero
+  revisions.
+- [x] **Regression tests.** All 43 middleware tests passed. Chrome
+  completed 28 same-origin API requests with zero page errors.
+
+The pre-release contracts are inactive. The production table metadata
+matched the baseline and the production policy still had zero attachments.
+
+[Isolated pre-release CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-contract-scope%2F0d89bce0-0334-11f2-b4df-0affecfb5f95) · [Hosted pre-release results](production-pilot-proposal.md#pre-release-contract-portal-scoped-runtime)
 
 ### Release blockers
 
@@ -1371,19 +1404,20 @@ Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Contract Portal runtime integration.** Bind the verified registry and
-  history tables. During the approved runtime integration, attach the managed
-  policy and select the account-scoped reader or writer role from the
-  authenticated active account and server-side rate permissions. Verify both
-  directions of contract and history isolation and confirm permitted rate
-  changes create a matching history entry in the same transaction.
+- [ ] **Production Contract Portal runtime integration.** The scoped runtime
+  passed in isolated pre-release. Configure the verified production registry
+  and history tables and reader and writer role ARNs. Attach the managed
+  policy during the approved production integration. Verify both contract
+  and history isolation and atomic rate-change history on the final artifact.
+  [Pre-release runtime results](#pre-release-contract-portal-scoped-runtime) ·
   [Verified Contract Portal resources](#production-contract-portal-storage-and-iam)
-- [ ] **Final Contract Portal response and rate permissions.** The temporary
-  hosted Chrome retest passed. On the final release artifact, verify that
+- [ ] **Final Contract Portal response and rate permissions.** Hosted and
+  isolated pre-release Chrome checks passed. On the final release artifact, verify that
   the production-configured response includes `appliesTo` and the rate
   fields, both accounts render their own contracts, and direct requests for
   foreign contracts are denied. Verify administrator and analyst rate
   permissions in the UI and API.
+  [Pre-release runtime results](#pre-release-contract-portal-scoped-runtime) ·
   [Hosted retest evidence](#hosted-contract-portal-retest-and-cleanup)
 - [ ] **Production Employer Groups and team data.** The temporary hosted
   review passed account-scoped workspace operations and private downloads

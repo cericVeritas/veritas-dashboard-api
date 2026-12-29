@@ -123,8 +123,17 @@ function configuredInvitationSender() {
 }
 const intake = claimsIntake(storage);
 const claimIntakeEnabled = process.env.CLAIMS_INTAKE_DISABLED !== 'true';
-const contracts = process.env.CONTRACT_TABLE && process.env.CONTRACT_HISTORY_TABLE
-  ? dynamoContracts(process.env.CONTRACT_TABLE, process.env.CONTRACT_HISTORY_TABLE) : null;
+const contractTable = process.env.CONTRACT_TABLE;
+const contractHistoryTable = process.env.CONTRACT_HISTORY_TABLE;
+const contractRoleBindings = process.env.CONTRACT_PORTAL_ROLES;
+if (contractRoleBindings && !(contractTable && contractHistoryTable)) {
+  throw new Error('Invalid Contract Portal role configuration.');
+}
+const contracts = contractTable && contractHistoryTable && !contractRoleBindings
+  ? dynamoContracts(contractTable, contractHistoryTable) : null;
+const scopedContracts = contractRoleBindings
+  ? require('./scopedContracts.cjs').createScopedContracts(contractTable, contractHistoryTable, contractRoleBindings)
+  : null;
 const openSearch = process.env.PRICING_SEARCH_URL && process.env.PRICING_SEARCH_SECRET
   ? createOpenSearchRequest({
       endpoint: process.env.PRICING_SEARCH_URL,
@@ -267,17 +276,19 @@ exports.handler = async (event, context) => {
     const readsContractHistory = contractPath?.[2] === 'history' && method === 'GET';
     if (listsContracts || createsContract || readsContract || editsContract || deactivatesContract || readsContractHistory) {
       if (!subject.clientId || !hasFeature(FEATURE_ROLES.contractPortal)) return forbidden();
-      if ((createsContract || editsContract || deactivatesContract) && !subject.canWrite) {
+      const writesContract = createsContract || editsContract || deactivatesContract;
+      if (writesContract && !subject.user.permissions.manageContracts) {
         return send(403, { error: 'Your organization membership does not allow contract changes.' });
       }
-      if (!contracts) return send(503, { error: 'Contract Portal is unavailable.' });
+      const registry = scopedContracts ? scopedContracts(subject.clientId, writesContract ? 'write' : 'read') : contracts;
+      if (!registry) return send(503, { error: 'Contract Portal is unavailable.' });
       if (listsContracts) {
-        return send(200, { records: await contracts.search(subject.clientId, event.queryStringParameters ?? {}) });
+        return send(200, { records: await registry.search(subject.clientId, event.queryStringParameters ?? {}) });
       }
       if (readsContract || readsContractHistory) {
         const { statusCode, body } = readsContractHistory
-          ? await contracts.history(subject.clientId, contractPath[1])
-          : await contracts.detail(subject.clientId, contractPath[1]);
+          ? await registry.history(subject.clientId, contractPath[1])
+          : await registry.detail(subject.clientId, contractPath[1]);
         return send(statusCode, body);
       }
       if (typeof event.body !== 'string' || event.body.length > 4096) {
@@ -289,9 +300,9 @@ exports.handler = async (event, context) => {
       } catch { return send(400, { error: 'Invalid contract details.' }); }
       const actor = { id: subject.id, name: subject.user.username };
       let result;
-      if (createsContract) result = await contracts.create(subject.clientId, input, actor);
-      else if (editsContract) result = await contracts.edit(subject.clientId, contractPath[1], input, actor);
-      else result = await contracts.deactivate(subject.clientId, contractPath[1], input, actor);
+      if (createsContract) result = await registry.create(subject.clientId, input, actor);
+      else if (editsContract) result = await registry.edit(subject.clientId, contractPath[1], input, actor);
+      else result = await registry.deactivate(subject.clientId, contractPath[1], input, actor);
       const { statusCode, body } = result;
       return send(statusCode, body);
     }

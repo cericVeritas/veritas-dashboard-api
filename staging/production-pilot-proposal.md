@@ -32,7 +32,9 @@ stores. The [hosted Contract Portal retest](#hosted-contract-portal-retest-and-c
 confirmed the `appliesTo` fix, both accounts' contract isolation, and zero
 fixtures after cleanup. The [production Contract Portal stack](#production-contract-portal-storage-and-iam)
 created the verified contract registry, change-history table, and four
-scoped IAM roles. The portal runtime binding and the other
+scoped IAM roles. The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime)
+verified account-scoped role selection, rate changes and denials, and change
+history. The production runtime binding and the other
 [go-live checks](README.md#release-blockers) are pending.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
@@ -493,14 +495,42 @@ permissions boundary.
 
 `arn:aws:iam::788082721267:policy/fiducia360-production-contract-portal-PortalAssumeRolePolicy-cwBvNXaMyyfi`
 
-Production runtime integration is pending. The portal must bind both tables
-and select the reader or writer role from the authenticated active account
-and server-side rate permissions. Attach the managed policy to
-`fiducia360-production-portal-runtime` during the approved integration.
-Verify both accounts’ contract and history isolation and admin and analyst
-rate permissions on the final artifact with synthetic records.
+The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime)
+verified scoped role selection using its own tables and roles. Production
+runtime integration is pending. Bind the verified production tables and
+role ARNs, and attach the managed policy to `fiducia360-production-portal-runtime`
+during the approved integration. Repeat the isolation and rate-permission
+checks on the final artifact with synthetic records.
 
 [CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-portal%2F4b396be0-032e-11f2-b944-0efff11cdf1b) · [Readiness checklist](README.md#production-contract-portal-storage-and-iam)
+
+#### Pre-release Contract Portal scoped runtime
+
+Verified December 29, 2026 at 03:06 UTC on
+stack `fiducia360-pre-release-contract-scope`. The hosted portal used
+`fiducia360-pre-release-contract-scope-registry` and
+`fiducia360-pre-release-contract-scope-history`.
+The middleware assumed the reader or writer role for the authenticated
+account and operation. The base runtime role had no direct contract-table
+access, and AWS verified all four isolated role policies and trust bindings.
+
+| Synthetic account | Admin rate edit | Analyst writes | Foreign contracts and history |
+| --- | --- | --- | --- |
+| Harbor A | Member rate from $125.05 to $130.25. | Create, edit, and deactivate returned HTTP `403`. | Reads returned HTTP `404`. Foreign admin edit and deactivate also returned HTTP `404`. |
+| Cedar B | Provider rate from 165% to 170.5% of billed charges. | Create, edit, and deactivate returned HTTP `403`. | Reads returned HTTP `404`. Foreign admin edit and deactivate also returned HTTP `404`. |
+
+Each administrator created and deactivated their own contract. Analysts
+saw only their account’s rate and change history in Chrome. DynamoDB
+confirmed one inactive contract and three history revisions per account,
+with the correct actor, UTC timestamp, and before-and-after rate values.
+Denied write requests added no history revisions. All 43 middleware tests
+passed, and all 28 Chrome API requests stayed on the same origin.
+
+The two deactivated contracts and their six history records are retained
+in isolated pre-release for verification. Production table metadata matched
+the baseline, and the production assume-role policy still had zero attachments.
+
+[Isolated pre-release CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-contract-scope%2F0d89bce0-0334-11f2-b4df-0affecfb5f95) · [Scoped runtime checklist](README.md#pre-release-contract-portal-scoped-runtime)
 
 #### Pending production resource confirmations
 
@@ -516,6 +546,7 @@ rate permissions on the final artifact with synthetic records.
   the production-configured release. Bind the two table references, attach
   the policy to the approved portal runtime during integration, and verify
   role selection and transactional history for both synthetic accounts.
+  [Pre-release scoped runtime results](#pre-release-contract-portal-scoped-runtime) ·
   [Verified Contract Portal resources](#production-contract-portal-storage-and-iam)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped

@@ -9,8 +9,8 @@ function fromItem(item) {
 
 const attribute = value => typeof value === 'number' ? { N: String(value) } : { S: value };
 
-function dynamoContracts(tableName, historyTable) {
-  const dynamo = new DynamoDBClient();
+function dynamoContracts(tableName, historyTable, options) {
+  const dynamo = new DynamoDBClient(options);
   const keyFor = (clientId, contractId) => ({ clientId: { S: clientId }, contractId: { S: contractId } });
   const historyKey = (clientId, contractId) => ({ S: clientId + '#' + contractId });
 

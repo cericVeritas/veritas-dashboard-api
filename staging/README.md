@@ -335,11 +335,13 @@ Compass and AWS checks confirmed zero fixtures after cleanup. AWS verified
 the [production Contract Portal tables and IAM roles](#production-contract-portal-storage-and-iam).
 The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime) passed admin
 rate changes, analyst write denials, and account and history isolation.
-AWS verified the [paused production Contract Portal runtime](#verified-paused-production-contract-portal-runtime).
-The [published production membership resolver](#published-production-membership-resolver)
-passed a direct read-only DocumentDB check over private TLS.
-The [release blockers](#release-blockers) include production routing,
-Contract Portal activation, final artifact verification,
+AWS verified the [initial production Contract Portal runtime](#verified-paused-production-contract-portal-runtime).
+The [live production pilot](#production-pilot-signup-verification) routes
+signup through the private writer and uses the published read-only resolver.
+Chrome verified email redemption, sign-in, and Contract Portal-only access
+for one synthetic user without an account.
+The [release blockers](#release-blockers) include account-scoped Contract
+Portal operations, final artifact verification,
 production-configured pricing and claims checks,
 security sign-off, SMTP cutover and credential rotation, and deployment
 and rollback.
@@ -1413,11 +1415,11 @@ Verified December 29, 2026 at 03:34 UTC after executing
   reader and writer ARNs for `f360-pilot-a` and `f360-pilot-b`.
 - [x] **Managed policy attachment.** `PortalAssumeRolePolicy` has one
   attachment, to `fiducia360-production-portal-runtime`.
-- [x] **Paused invocation.** Reserved concurrency is `0`. The function
-  has no URL, invocation policy, or event source mapping. The account map
-  is empty, and contract writes and claims intake are disabled.
+- [x] **Initial invocation state.** Reserved concurrency was `0`, and AWS
+  found no URL, invocation policy, or event source mapping at this stage.
 
-[Production Contract Portal activation](#release-blockers) remains open.
+The [live pilot](#production-pilot-signup-verification) now serves accountless
+users. Account-scoped reads and rate changes remain release checks.
 
 [Production runtime CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Lambda, table, and IAM bindings](production-pilot-proposal.md#verified-paused-production-contract-portal-runtime)
 
@@ -1437,14 +1439,43 @@ Verified December 29, 2026 at 03:54 UTC after CloudFormation executed
   `docdb-2025-07-17-18-51-07` over certificate-validated TLS. An unallocated
   synthetic identity returned an empty lookup and an unmapped account
   returned an empty team roster. The checks made zero DocumentDB writes.
-- [x] **Existing services.** The membership writer and account provisioner kept
-  their existing revisions. Contract Portal remains paused at zero reserved
-  concurrency.
-- [ ] **Production routing.** Approve the same-origin route and scoped
-  invocation permissions, pin the qualified resolver ARN on the production caller,
-  and verify sign-in and account isolation through that route.
+- [x] **Existing services at publication.** The membership writer and
+  account provisioner kept their existing revisions during this change.
+- [x] **Pilot routing.** The live same-origin pilot invokes the qualified
+  resolver version `1`. Accountless sign-in passed in Chrome.
+  [Signup and routing results](#production-pilot-signup-verification)
 
 [Resolver CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fmembership-resolver-review-20261229t034859z%2Fbcf2d41d-7c56-4917-be91-a859ce004b41) · [Resolver bindings](production-pilot-proposal.md#published-production-membership-resolver)
+
+### Production pilot signup verification
+
+Verified December 29, 2026 on [pilot.fiducia360.io](https://pilot.fiducia360.io).
+
+- [x] **Deployment.** CloudFormation completed `pilot-signup-writer-review-20261229t131529z`
+  first and published `fiducia360-prod-pilot-membership-writer:1`. Its
+  checksum, private DocumentDB TLS read, scoped secret binding, and the
+  unique `veritas.users.email_1` index were verified. CloudFormation then
+  completed `pilot-signup-portal-review-20261229t131529z` and routed the pilot to
+  `fiducia360-production-contract-runtime-web:2`. The legacy API and
+  Amplify deployment stayed in service with their existing configuration.
+- [x] **Delivery and redemption.** Anonymous signup returned `202` without
+  a session and created an inactive, accountless `contract-portal` profile.
+  Sign-in returned `401` before verification. The email from
+  `invitations@notify.fiducia360.io` reached the controlled SES inbox.
+  Chrome redeemed the verification link. Replay returned `400`, and a
+  duplicate signup produced no second email or session.
+- [x] **Contract Portal-only access.** The verified profile signed in and
+  opened Contract Portal from its direct link. Chrome showed only that
+  feature link and denied the Analytics direct link. The API denied
+  organization contract reads and writes, Analytics, and Price Lookup.
+  The synthetic profile remains for audit. Local test credentials were removed.
+
+The production account map is empty. Contract writes and claims intake
+remain disabled. These results cover self-service profile signup and
+accountless access. The scoped customer invitation and two-account release
+checks remain open.
+
+[Writer publication](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-signup-writer-review-20261229t131529z%2Fb9161e0e-8f1d-48b1-8775-cc31ca792093) · [Portal deployment](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-signup-portal-review-20261229t131529z%2F668e4a2e-9b4c-4231-9244-24b38f03bb19) · [Published bindings and results](production-pilot-proposal.md#deployed-production-pilot-signup)
 
 ### Release blockers
 
@@ -1452,14 +1483,11 @@ Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Production Contract Portal activation.** The deployed runtime is
-  paused at zero reserved concurrency. Pin the published resolver,
-  approve and bind the production signing secret, and approve the
-  same-origin route and scoped invocation settings. Verify contract and history
-  isolation and atomic rate changes on the final artifact with synthetic
-  accounts during the approved activation.
-  [Published resolver](#published-production-membership-resolver) ·
-  [Verified paused runtime](#verified-paused-production-contract-portal-runtime) ·
+- [ ] **Account-scoped Contract Portal operations.** Approve the synthetic
+  account mappings and contract write enablement. Verify scoped role
+  selection, contract and history isolation, and atomic rate changes with
+  synthetic accounts on the final release artifact.
+  [Live accountless safeguards](#production-pilot-signup-verification) ·
   [Pre-release runtime results](#pre-release-contract-portal-scoped-runtime)
 - [ ] **Final Contract Portal response and rate permissions.** Hosted and
   isolated pre-release Chrome checks passed. On the final release artifact, verify that
@@ -1479,17 +1507,24 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   [Hosted Chrome workspace checks](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 - [ ] **Final hosted membership and permissions.** Carry the reviewed
   DocumentDB and workspace bindings into the final release. Verify staff
-  provisioning and restrictions, signup, invitation expiry and single-use
-  redemption, session revocation and restoration, switching, and scoped
+  provisioning and restrictions, account-scoped administrator and analyst
+  signup, invitation expiry and redemption, session revocation and
+  restoration, switching, and scoped
   access on the production-configured origin. Verify role-scoped access to
-  claims, files, groups, contracts, settings, and Analytics. Recheck
-  Contract Portal access and account-data denial for users without an account.
+  claims, files, groups, contracts, settings, and Analytics. Carry forward the
+  verified accountless Contract Portal access and account-data denial.
+  [Live accountless signup](#production-pilot-signup-verification) ·
   [Hosted isolation evidence](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
   [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
   The key rotation and session invalidation are complete.
+- [ ] **Compass transcript review.** Have the security owner assess access
+  and retention for the December 29 signup test's initial Compass snapshot,
+  which displayed unrelated password hashes in the tool transcript. The
+  saved verification evidence contains deployment metadata and scoped
+  test results.
 - [ ] **Production SMTP rotation and cutover approval.** Confirm the monitored
   Reply-To address, internal smoke mailbox, cutover window, deployment
   operator, rollback owner, and Microsoft mailbox administrator. Approve
@@ -1538,10 +1573,11 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   pre-release membership changes. Record the exact frontend, API, claims
   workflow, and configuration versions. Set the frontend API origin explicitly
   during the build so the local development URL cannot become the default.
-  Verify same-origin routing on the production-configured artifact, including
-  Chrome sign-in, emailed signup links, and direct links. Verify that the
-  deployed middleware and membership configuration stay compatible throughout
-  the rollout and rollback.
+  Same-origin routing, Chrome sign-in, and public signup verification passed
+  on pilot version `2`. Verify the scoped rollout and direct links on the
+  final release artifact. Verify middleware and membership compatibility
+  throughout rollout and rollback.
+  [Pilot routing and signup](#production-pilot-signup-verification)
   Retrieve and verify the production rollback bundle, record the deployed
   transaction stack and configuration, and rehearse restoring the full
   release in staging. Record the source revisions and checksums for the
@@ -1579,10 +1615,10 @@ until their checks pass.
   staff user ID. Create each approved account with an empty workspace.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
 - [ ] **Invitation delivery.** The production sender, DNS, and SES
-  production sending access in `us-east-1` are verified. Confirm the
-  configured sender and HTTPS signup origin. Verify receipt and single-use
-  redemption for the approved administrator and analyst mailboxes before
-  enabling routine customer invitations.
+  production sending access in `us-east-1` are verified. The pilot's
+  self-service email reached its controlled inbox. Verify account invitation
+  receipt and single-use redemption for the approved administrator and
+  analyst mailboxes before enabling routine customer invitations.
   [SES evidence](#production-ses-identity-and-sending-access) ·
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles)
 - [ ] **Customer claims routing.** Confirm the authoritative production
@@ -2268,12 +2304,12 @@ and each partner's 999 preference.
 
 ### Verification
 
-- [ ] Confirm the served revision, production API origin, login redirects, and
-  HTTP 200 for all redesigned direct links, including Employer Groups and
-  invitation signup. Verify default Contract Portal page access for a user
-  without an account. Recheck account switching, page roles, scope, and rate
-  permissions across two distinct synthetic accounts with administrator
-  and read-only identities.
+- [ ] Confirm the served final revision, production API origin, login
+  redirects, and HTTP 200 for all redesigned direct links, including Employer
+  Groups and invitation signup. Recheck account switching, page roles,
+  scope, and rate permissions across two distinct synthetic accounts with
+  administrator and read-only identities.
+  [Verified live accountless access](#production-pilot-signup-verification)
 - [ ] On the production-configured candidate, use approved test inboxes
   and redeem first-administrator and analyst invitations for synthetic
   accounts. Verify synthetic account-to-client mappings and staff-only

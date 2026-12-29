@@ -34,12 +34,12 @@ fixtures after cleanup. The [production Contract Portal stack](#production-contr
 created the verified contract registry, change-history table, and four
 scoped IAM roles. The [isolated pre-release runtime](#pre-release-contract-portal-scoped-runtime)
 verified account-scoped role selection, rate changes and denials, and change
-history. The [production Contract Portal runtime](#verified-paused-production-contract-portal-runtime)
-now has verified table and role bindings and is paused at zero reserved
-concurrency. The [published production membership resolver](#published-production-membership-resolver)
-passed a direct private TLS read. Production routing, Contract Portal
-activation, and the other [go-live checks](README.md#release-blockers) are
-pending.
+history. The [initial Contract Portal deployment](#verified-paused-production-contract-portal-runtime)
+verified table and role bindings. The [production pilot signup deployment](#deployed-production-pilot-signup)
+now uses the published read-only resolver and the private signup writer.
+A synthetic user redeemed a delivered verification link and signed in to
+Contract Portal in Chrome. Account-scoped contract operations and the
+remaining [go-live checks](README.md#release-blockers) are pending.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -549,15 +549,13 @@ Verified December 29, 2026 at 03:34 UTC after executing
 | DynamoDB bindings | `CONTRACT_TABLE` points to `fiducia360-production-contract-portal-registry`. `CONTRACT_HISTORY_TABLE` points to `fiducia360-production-contract-portal-history`. |
 | Scoped IAM roles | The Lambda configuration contains the exact reader and writer ARNs for `f360-pilot-a` and `f360-pilot-b` recorded in the [storage and IAM verification](#production-contract-portal-storage-and-iam). |
 | Managed policy | `PortalAssumeRolePolicy` is still version `v1`. Its sole attachment is `fiducia360-production-portal-runtime`. |
-| Invocation | Reserved concurrency is `0`. AWS found no function URL, invocation policy, or event source mapping. |
+| Initial invocation state | Reserved concurrency was `0`. AWS found no function URL, invocation policy, or event source mapping at this stage. |
 
-The account map is empty, and contract writes and claims intake are disabled.
-Contract Portal activation is pending. Pin the [published membership resolver](#published-production-membership-resolver)
-to the production caller, approve and bind the production signing secret,
-and approve the same-origin route and invocation settings. Verify synthetic
-sign-in, role selection, account isolation, and transactional change history
-on the final release artifact during the approved activation. Existing
-production services were unchanged.
+The later [same-origin pilot deployment](#deployed-production-pilot-signup)
+bound the published resolver and signing secret. The account map is empty,
+and contract writes and claims intake are disabled. Account-scoped role
+selection, contract isolation, and transactional change history still
+require verification on the final release artifact.
 
 [Production runtime CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Runtime readiness checks](README.md#verified-paused-production-contract-portal-runtime)
 
@@ -573,31 +571,58 @@ on December 29, 2026 with `UPDATE_COMPLETE`.
 | Read-only secret binding | The role `fiducia360-prod-pilot-membership-resolver` can retrieve `arn:aws:secretsmanager:us-east-1:788082721267:secret:fiducia360/production/pilot-membership/resolver-oSWAFB` through `vpce-018e746480afdacdc`. The resolver read `AWSCURRENT`, verified as `fiducia360-docdb-pilot-resolver-20261228-v1`. |
 | Private TLS read | A direct invocation of version `1` authenticated to `docdb-2025-07-17-18-51-07` and queried `veritas.users` over private, certificate-validated TLS. The synthetic identity returned an empty lookup, and an unmapped account returned an empty team roster. The smoke test made zero DocumentDB writes. |
 
-The account-to-client map is empty. The membership writer and account
-provisioner retained their verified revisions, and Contract Portal remains
-paused at zero reserved concurrency. Approve the production same-origin
-route and scoped invocation permissions, pin version `1` on the caller,
-and verify routed sign-in and account isolation before activation.
+At resolver publication, the writer and provisioner retained their prior
+revisions. The [active pilot portal](#deployed-production-pilot-signup) now
+invokes resolver version `1` and has verified accountless sign-in. Routed
+access for two synthetic accounts still requires verification.
 
 [Resolver CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fmembership-resolver-review-20261229t034859z%2Fbcf2d41d-7c56-4917-be91-a859ce004b41) · [Resolver readiness checks](README.md#published-production-membership-resolver)
 
+#### Deployed production pilot signup
+
+On December 29, 2026, CloudFormation published the private signup writer
+before routing the same-origin portal at [pilot.fiducia360.io](https://pilot.fiducia360.io).
+Both stacks reached `UPDATE_COMPLETE`. The legacy Node API stayed healthy,
+and its ALB routing and Amplify `dev` job `5` were unchanged.
+
+| Binding | Verified production value |
+| --- | --- |
+| Signup writer | `arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-writer:1`. AWS `CodeSha256` matched `CjGrry7vrSq9gQYFtxxcw5CQn+ZWIL/Y6+yT3im0pAI=`. |
+| DocumentDB and secret | The writer used certificate-validated private TLS to `docdb-2025-07-17-18-51-07` and `AWSCURRENT` on `fiducia360/production/pilot-membership/writer-ZZX9XG`. Compass confirmed that the unique `veritas.users.email_1` index was ready. |
+| Routed portal | `arn:aws:lambda:us-east-1:788082721267:function:fiducia360-production-contract-runtime-web:2`. AWS `CodeSha256` matched `BUjz1BXK6P7aY3oCdxG1rKqBczpbpeJHmpJeYsPSmxc=`. API Gateway routes to version `2`. Portal version `1` is retained for rollback. |
+| Resolver and mail | The portal retained the production signing secret and resolver version `1`. Its signup policy grants invocation of the exact writer version and `ses:SendEmail` only for the verified `notify.fiducia360.io` identity with From `invitations@notify.fiducia360.io`. |
+
+The public signup endpoint returned HTTP `202` and created one inactive
+synthetic `veritas.users` profile with `contract-portal` and no account
+memberships. Sign-in returned `401` before verification. The email reached
+the controlled SES inbox. Chrome opened and redeemed the delivered link,
+and replay returned `400`. A duplicate signup produced no second email or
+session.
+
+After signing in, Chrome showed only Contract Portal in feature navigation.
+The Contract Portal direct link opened, the Analytics direct link was
+denied, and account data and rate controls were unavailable. The API
+returned `403` for organization contract reads and writes, Analytics, and
+Price Lookup. One synthetic profile (`6b33b4f03ef91a2443a0e31e`) remains
+for audit. Local test credentials were removed.
+
+[Writer CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-signup-writer-review-20261229t131529z%2Fb9161e0e-8f1d-48b1-8775-cc31ca792093) · [Portal CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-signup-portal-review-20261229t131529z%2F668e4a2e-9b4c-4231-9244-24b38f03bb19) · [Signup readiness checks](README.md#production-pilot-signup-verification)
+
 #### Pending production resource confirmations
 
-- [ ] Wire the reviewed membership and workspace bindings into the final
-  release artifact and verify sign-in, signup, switching, scoped permissions,
-  and same-origin direct links on the intended production route.
+- [ ] Verify staff provisioning, customer invitation redemption, account
+  switching, and scoped workspace permissions with approved synthetic accounts
+  on the final release artifact and production-configured origin.
+  [Accountless signup and same-origin results](#deployed-production-pilot-signup)
 - [ ] On the final release artifact, verify the production-configured
   Contract Portal response supplies `appliesTo` and the rate fields. Confirm
   both contract labels render in Chrome, foreign contracts are denied, and
   the UI and API enforce administrator and analyst rate permissions.
   [Contract Portal release check](README.md#release-blockers)
-- [ ] Activate the verified paused Contract Portal runtime. Pin the published
-  resolver ARN, approve and bind the signing secret, and approve the same-origin
-  route and scoped invocation settings. Verify scoped role selection and
-  transactional history for both synthetic accounts during the approved
-  activation.
-  [Published resolver](#published-production-membership-resolver) ·
-  [Verified paused runtime](#verified-paused-production-contract-portal-runtime) ·
+- [ ] Approve the synthetic account mappings and write enablement for
+  Contract Portal. Verify scoped role selection, transactional rate updates,
+  and change-history isolation for both synthetic accounts.
+  [Deployed pilot safeguards](#deployed-production-pilot-signup) ·
   [Pre-release scoped runtime results](#pre-release-contract-portal-scoped-runtime)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
@@ -786,11 +811,11 @@ On December 18, production-facing Amplify branch `dev` in app
 port `4444`. Production direct links for `/contract` and
 `/claims/submissions` followed redirects and ended at HTTP `404`.
 
-Use a separate pilot HTTPS origin with an SPA fallback for page routes
-and same-origin `/api/*` routing to the account-aware pilot middleware.
-Send sign-in, token verification, account switching, Employer Group,
-team, and claims or contract requests to a compatible API session realm.
-Keep the production Amplify and ALB routes in service during verification.
+The separate production pilot HTTPS origin serves SPA page routes and
+same-origin `/api/*` requests at [pilot.fiducia360.io](https://pilot.fiducia360.io).
+The [deployed pilot signup](#deployed-production-pilot-signup) verified
+email redemption, accountless sign-in, and scoped Contract Portal access
+while the production Amplify and ALB routes stayed in service.
 The [account-aware pre-release deployment](https://9dpr887d24.execute-api.us-east-1.amazonaws.com/organizations)
 verified separate-origin hosting and two-account isolation with synthetic
 records. The [hosted production-configured review](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)

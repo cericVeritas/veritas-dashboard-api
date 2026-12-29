@@ -350,9 +350,11 @@ zero-user hostname `pilot.fiducia360.io`. The
 repeatable rebuild and test checks from pinned GitHub commits. The
 [isolated pre-release rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
 passed signup and accountless access on v2 and restored the original
-pre-release portal v1. The [release blockers](#release-blockers) include workspace verification,
+pre-release portal v1. The [December 29 production preflight](#december-29-zero-user-production-preflight)
+passed during the approved window with Calvin Eric as release owner and rollback
+operator. The [release blockers](#release-blockers) include workspace verification,
 production-configured pricing and claims checks, security sign-off, legacy
-SMTP cutover and credential rotation, and full-release deployment and rollback.
+SMTP cutover and credential revocation, and full-release deployment and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
 [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1605,20 +1607,47 @@ DocumentDB cluster and a controlled SES inbox.
 [Isolated rehearsal stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-zero-user-rehearsal%2F9e6447d0-03b6-11f2-8203-12ffd9e9334d) ·
 [Rehearsal detail](production-pilot-proposal.md#isolated-pre-release-zero-user-deployment-and-rollback)
 
+### December 29 zero-user production preflight
+
+Calvin Eric approved the 3:00 p.m. ET start on December 29, 2026, named
+himself release owner and rollback operator, and approved reuse of the
+controlled inbox. The review retained the 3:00–4:30 p.m. ET window
+(20:00–21:30 UTC), with the last 30 minutes reserved for recovery.
+
+- [x] **Pinned route and artifact.** At 20:00:09 UTC, preflight began
+  against `pilot.fiducia360.io`. The route still pointed to portal v2
+  and the served JavaScript matched its archive. Public portal, signup,
+  verify-email, and Contract Portal pages returned `200`. The signed-out
+  contracts API returned JSON `401`.
+- [x] **Account map and permissions.** The portal and resolver maps were
+  empty. Rate writes and claims intake were disabled. The portal still
+  used resolver v1, signup writer v1, and the reviewed signing-secret binding.
+- [x] **Production rollback target.** Portal v1 was active, its checksum
+  matched the versioned archive, and API Gateway could invoke it on the
+  exact route. A switch to v1 would pause signup and email-link redemption.
+- [x] **Controlled inbox and existing services.** The SES sender and
+  production sending access were enabled, the receipt rule was active,
+  and the previous verification email receipt was present. The legacy API
+  target was healthy and Amplify `dev` remained on job `5`.
+
+Production was unchanged. No signup, email send, or production rollback
+was performed. The go-live decision is pending the remaining gates.
+
+[Production routing stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Pilot proposal](production-pilot-proposal.md#december-29-zero-user-production-preflight)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Zero-user launch window and owners.** Confirm the window, release
-  owner, and rollback owner for `pilot.fiducia360.io`. The candidate routing,
-  resolver, scoped IAM, and accountless smoke checks passed on portal v2.
-  The isolated deployment and v1 restore also passed. Recheck the pinned
-  route, empty account map, disabled rate writes and intake, and rollback
-  target before declaring go-live. Customer rate enablement follows the
+- [ ] **Zero-user go-live decision.** Calvin approved the December 29
+  preflight window and will make the release decision after the remaining
+  technical gates are cleared. Recheck the pinned portal v2 route, empty
+  maps, disabled writes and intake, and v1 fallback before declaring go-live.
+  Customer rate enablement follows the
   [customer pilot activation checks](#customer-pilot-activation-checks).
-  [Portal v2 smoke test](#portal-v2-accountless-go-live-smoke-test) ·
+  [Passed production preflight](#december-29-zero-user-production-preflight) ·
   [Isolated rollback rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
 - [ ] **Production Employer Groups and team data.** The temporary hosted
   review passed account-scoped workspace operations and private downloads
@@ -2426,9 +2455,11 @@ deployment review. [Verified production portal v2](#portal-v2-accountless-go-liv
 
 ### Deployment
 
-- [ ] Close the technical release blockers and confirm the launch window,
-  release owner, and rollback owner for the approved `pilot.fiducia360.io`
-  hostname. Customer onboarding follows its separate activation checks.
+- [x] Record the approved December 29 preflight window and Calvin Eric
+  as release owner and rollback operator for `pilot.fiducia360.io`.
+  [Passed production preflight](#december-29-zero-user-production-preflight)
+- [ ] Close the technical release blockers before Calvin's go-live decision.
+  Customer onboarding follows its separate activation checks.
 - [ ] Before the SMTP cutover, use the verified SES production sending
   access in `us-east-1`. Verify the configured sender and smoke mailbox,
   and confirm the scoped role, secret, live API baseline, and database
@@ -2496,7 +2527,10 @@ deployment review. [Verified production portal v2](#portal-v2-accountless-go-liv
 
 The [isolated zero-user rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
 verified restoring the pre-release portal v1 route and preserving accountless
-session access. The checks below cover recovery for the full release.
+session access. The [production preflight](#december-29-zero-user-production-preflight)
+verified production portal v1 and its API Gateway permission. Calvin Eric is
+the rollback operator. A production switch still requires approval. The checks
+below cover recovery for the full release.
 
 - [ ] Pause pilot intake and outbound delivery on an isolation, pricing, routing,
   or operational threshold failure.

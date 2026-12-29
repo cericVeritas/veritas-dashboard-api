@@ -51,7 +51,9 @@ The [isolated pre-release rehearsal](#isolated-pre-release-zero-user-deployment-
 passed signup and accountless Contract Portal access before restoring the
 pre-release v1 baseline. The [December 29 production preflight](#december-29-zero-user-production-preflight)
 passed on the existing portal v2 route. Calvin Eric owns the release decision
-and rollback. Go-live is on hold pending the [remaining gates](README.md#release-blockers).
+and rollback. The [hosted workspace review](#december-29-hosted-membership-workspace-and-recovery-review)
+found missing workspace grants and unverified coordinated recovery. Go-live
+remains on hold pending the [remaining gates](README.md#release-blockers).
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -740,20 +742,61 @@ v2 route is already in place. Evidence is recorded in
 
 [Production routing stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Preflight checklist](README.md#december-29-zero-user-production-preflight)
 
+#### December 29 hosted membership, workspace, and recovery review
+
+The read-only review rechecked the production-configured portal v2 at
+`pilot.fiducia360.io` on December 29, 2026. The live resolver v1 returned no
+record for a synthetic identity over private DocumentDB TLS. The Contract
+Portal direct link returned `200`. Signed-out requests to the account list,
+Employer Groups, and Team Members returned JSON `401`. The prior portal v2
+smoke verified accountless signup, email redemption, and Contract Portal-only
+access. The portal and resolver account maps remained empty, with claims
+intake and rate writes disabled.
+
+Portal v2 is bound to the approved workspace table and document bucket.
+Its deployed identity policies grant no workspace table, document object,
+or KMS data-key access. Exact simulations returned `implicitDeny` for
+DynamoDB get, query, and put, S3 get and put on both pilot prefixes, and
+KMS generate-data-key and decrypt. The portal can invoke the pinned
+resolver and public signup writer. It has no staff provisioner binding or
+invoke grant, and team invitations and role changes are disabled. The
+December 28 Harbor and Cedar rehearsal verified workspace permissions and
+isolation using a separate archive and scoped fixture permissions.
+
+| Store | Verified retention and recovery inputs | Open verification |
+| --- | --- | --- |
+| DynamoDB workspace | 35-day PITR is enabled. The observed restore range was December 27 at 02:53:11 UTC through December 29 at 20:11:02 UTC. Deletion protection is on and TTL is disabled. No on-demand backup was listed. | Restore to an isolated table and verify account-scoped access to the recovered records. |
+| Private S3 documents | Versioning, public-access blocks, TLS-only access, SSE-KMS, and S3 Bucket Keys are enabled. No lifecycle rule, replication, Object Lock, or AWS Backup recovery point was found in `us-east-1`. | Approve document retention and backup coverage for permanently lost versions, then verify recovery of a document and its workspace link. |
+| DocumentDB membership | The encrypted cluster has 1-day automated backup retention. Its latest restorable time was December 29 at 20:13:00 UTC, and the encrypted manual snapshot `fiducia360-pilot-dba-prechange-20261228t023145` was available. | Confirm the retention period and verify private restore and per-account grants in an isolated cluster. |
+| Document KMS key | The approved key and alias were active with rotation enabled. CloudFormation retains the key, bucket, and table on deletion and replacement. | Name the key owner, confirm the recovery role and grant inventory, and verify decryption of a restored object. AWS denied `kms:ListGrants` during this review. |
+
+No production changes or restore were performed. Coordinated recovery of
+membership, workspace records, and linked documents remains unverified.
+The zero-user go-live decision remains on hold under the current checklist.
+Evidence is recorded in `hosted-workspace-verification.md`.
+
+[Prior hosted isolation](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
+[Verified workspace resources](#production-workspace-resource-verification) ·
+[Readiness checks](README.md#december-29-hosted-membership-workspace-and-recovery-review)
+
 #### Pending production resource confirmations
 
-- [ ] Verify staff provisioning, customer invitation redemption, account
-  switching, and scoped workspace permissions with approved synthetic accounts
-  on the final release artifact and production-configured origin.
-  [Accountless signup and same-origin results](#deployed-production-pilot-signup)
+- [ ] Verify scoped workspace permissions, staff provisioning, invitations
+  and team role changes, account switching, and isolation on the final
+  hosted candidate with two approved synthetic accounts. If Calvin explicitly
+  excludes account-scoped workspace and team functions from zero-user
+  go-live, record that decision and leave this gate open for customer activation.
+  [Hosted membership and IAM findings](#december-29-hosted-membership-workspace-and-recovery-review)
 - [ ] Close the technical release gates and obtain Calvin's separate
   go-live decision. Recheck the production route and safeguards when the
   release decision is made.
   [Approved window and passed preflight](#december-29-zero-user-production-preflight) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
-- [ ] Confirm document retention and backup coverage, the recovery rehearsal,
-  and the document KMS key owner. Recheck the reviewed account-scoped
-  DynamoDB and private S3 bindings on the final release artifact.
+- [ ] Approve document retention and backup coverage, confirm the
+  DocumentDB retention period, and designate the document-key owner and
+  recovery role. Verify an isolated restore of membership, workspace records,
+  and linked document versions, including scoped access and decryption.
+  [Retention and recovery findings](#december-29-hosted-membership-workspace-and-recovery-review)
 - [ ] Complete production security evidence and sign-off, including
   historical exposure and Compass transcript handling.
 - [ ] Complete the legacy SMTP cutover and confirm revocation of the

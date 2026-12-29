@@ -38,8 +38,11 @@ history. The [initial Contract Portal deployment](#verified-paused-production-co
 verified table and role bindings. The [production pilot signup deployment](#deployed-production-pilot-signup)
 now uses the published read-only resolver and the private signup writer.
 A synthetic user redeemed a delivered verification link and signed in to
-Contract Portal in Chrome. Account-scoped contract operations and the
-remaining [go-live checks](README.md#release-blockers) are pending.
+Contract Portal in Chrome. The [production Contract Portal rehearsal](#production-contract-portal-rehearsal)
+then verified Harbor A and Cedar B's rate permissions, isolation, and change
+history on portal version `3`. The pilot returned to version `2`, and
+cleanup confirmed zero of the 14 rehearsal fixtures remained. The
+[go-live checks](README.md#release-blockers) track final release verification.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -552,10 +555,10 @@ Verified December 29, 2026 at 03:34 UTC after executing
 | Initial invocation state | Reserved concurrency was `0`. AWS found no function URL, invocation policy, or event source mapping at this stage. |
 
 The later [same-origin pilot deployment](#deployed-production-pilot-signup)
-bound the published resolver and signing secret. The account map is empty,
-and contract writes and claims intake are disabled. Account-scoped role
-selection, contract isolation, and transactional change history still
-require verification on the final release artifact.
+bound the published resolver and signing secret. The [subsequent production
+rehearsal](#production-contract-portal-rehearsal) verified account-scoped role
+selection, isolation, and transactional change history. The restored portal
+has an empty account map and keeps contract writes and claims intake disabled.
 
 [Production runtime CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Runtime readiness checks](README.md#verified-paused-production-contract-portal-runtime)
 
@@ -573,8 +576,10 @@ on December 29, 2026 with `UPDATE_COMPLETE`.
 
 At resolver publication, the writer and provisioner retained their prior
 revisions. The [active pilot portal](#deployed-production-pilot-signup) now
-invokes resolver version `1` and has verified accountless sign-in. Routed
-access for two synthetic accounts still requires verification.
+invokes resolver version `1` and has verified accountless sign-in. The
+[production rehearsal](#production-contract-portal-rehearsal) verified
+routed access for both synthetic accounts using resolver version `2` before
+restoring the pilot's version `1` binding.
 
 [Resolver CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fmembership-resolver-review-20261229t034859z%2Fbcf2d41d-7c56-4917-be91-a859ce004b41) · [Resolver readiness checks](README.md#published-production-membership-resolver)
 
@@ -608,22 +613,45 @@ for audit. Local test credentials were removed.
 
 [Writer CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-signup-writer-review-20261229t131529z%2Fb9161e0e-8f1d-48b1-8775-cc31ca792093) · [Portal CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-signup-portal-review-20261229t131529z%2F668e4a2e-9b4c-4231-9244-24b38f03bb19) · [Signup readiness checks](README.md#production-pilot-signup-verification)
 
+#### Production Contract Portal rehearsal
+
+On December 29, 2026, the approved rehearsal published
+`fiducia360-prod-pilot-membership-resolver:2` first. Its verified artifact
+matched the reviewed checksum. A private TLS query and all four DocumentDB
+membership lookups passed. Each test identity resolved to one mapped account
+with the expected operator or reader grant. The portal then routed to
+`fiducia360-production-contract-runtime-web:3` for the synthetic window.
+Portal versions `2` and `3` shared the verified `CodeSha256`
+`BUjz1BXK6P7aY3oCdxG1rKqBczpbpeJHmpJeYsPSmxc=`. Contract writes were
+enabled for the two rehearsal accounts. Claims intake stayed disabled.
+
+| Check | Verified result |
+| --- | --- |
+| Harbor A · `f360-pilot-a` | Chrome showed the Member contract to Harbor's admin and analyst. The admin changed the fixed rate from $125.05 to $130.25 in Chrome. |
+| Cedar B · `f360-pilot-b` | Chrome showed the Provider contract to Cedar's admin and analyst. The admin changed the rate from 165% to 170.50% of billed charges in Chrome. |
+| Account isolation and rate permissions | Each account saw only its own contract and history. Chrome hid create, edit, and deactivate controls from both analysts. The API returned `403` for analyst mutations and foreign account switches, `404` for foreign contract and history reads and foreign admin mutations, and `409` for stale edits. Cedar's first API run received `429`. The slower retry passed. |
+| Registry and change history | The API created and deactivated both contracts. DynamoDB held exactly revisions `0`, `1`, and `2` for each, recording creation, rate edit, and deactivation with the expected actor, UTC timestamp, and before-and-after values. All 24 data rows across the two browser-generated CSVs matched DynamoDB. Denied requests added zero revisions. |
+| Route restoration | CloudFormation restored the same-origin route to portal version `2`, which invokes resolver version `1`. The signup writer stayed on version `1`, the account mapping returned to `{}`, and rate writes and claims intake were disabled. The Contract Portal and signup routes returned `200`. The legacy API target stayed healthy and Amplify `dev` remained on job `5`. |
+| Zero fixtures after cleanup | After separate deletion approval, Compass deleted two accounts and four users from DocumentDB. A conditional DynamoDB transaction deleted two registry items and six history items. Exact account, user, contract, and history queries found zero of the 14 Harbor and Cedar fixtures on December 29 at 14:58 UTC. The separate signup smoke profile is tracked in the signup verification above. |
+
+[Resolver version 2 publication](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-contract-resolver-review-20261229t140411z-v2%2Fa8977ef7-b590-4246-a3d7-ca5aac950410) ·
+[Portal version 3 rehearsal](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-contract-activation-review-20261229t140411z%2F1c1a43c5-4a4c-4d1a-a119-98781a81980f) ·
+[Portal version 2 restoration](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-contract-activation-restore-v2%2F4b7e4a2b-17c2-4d92-bd3c-4bb46e455a35) ·
+[Readiness checks](README.md#production-contract-portal-rehearsal)
+
 #### Pending production resource confirmations
 
 - [ ] Verify staff provisioning, customer invitation redemption, account
   switching, and scoped workspace permissions with approved synthetic accounts
   on the final release artifact and production-configured origin.
   [Accountless signup and same-origin results](#deployed-production-pilot-signup)
-- [ ] On the final release artifact, verify the production-configured
-  Contract Portal response supplies `appliesTo` and the rate fields. Confirm
-  both contract labels render in Chrome, foreign contracts are denied, and
-  the UI and API enforce administrator and analyst rate permissions.
-  [Contract Portal release check](README.md#release-blockers)
-- [ ] Approve the synthetic account mappings and write enablement for
-  Contract Portal. Verify scoped role selection, transactional rate updates,
-  and change-history isolation for both synthetic accounts.
-  [Deployed pilot safeguards](#deployed-production-pilot-signup) ·
-  [Pre-release scoped runtime results](#pre-release-contract-portal-scoped-runtime)
+- [ ] Verify the final release's Contract Portal artifact, route, resolver,
+  and scoped role bindings. Use the passing production rehearsal as the
+  baseline for Member and Provider rendering, rate permissions, account
+  isolation, and change history. Keep the customer map empty and writes
+  disabled for a zero-user launch until customer activation is approved.
+  [Production rehearsal](#production-contract-portal-rehearsal) ·
+  [Customer activation checks](README.md#customer-pilot-activation-checks)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
   DynamoDB and private S3 bindings on the final release artifact.
@@ -823,6 +851,9 @@ verified those routes against the approved stores, including default
 Contract Portal access without an account and denial of account data.
 The [hosted Contract Portal retest](#hosted-contract-portal-retest-and-cleanup)
 verified the corrected response and both directions of contract isolation.
+The [production rehearsal](#production-contract-portal-rehearsal) verified
+scoped rate changes and history on portal version `3` and restored version
+`2` with an empty account map.
 
 Pin the final frontend, middleware, workspace bindings, and claims workflow
 configuration. Use the hosted review as regression evidence and rerun the

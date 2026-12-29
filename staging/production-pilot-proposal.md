@@ -45,7 +45,9 @@ cleanup confirmed zero of the 14 rehearsal fixtures remained. Calvin approved
 `pilot.fiducia360.io` for zero-user go-live. The [portal v2 accountless smoke
 test](#portal-v2-accountless-go-live-smoke-test) passed signup, inbox delivery,
 email redemption, and Contract Portal-only access. The
-[go-live checks](README.md#release-blockers) track remaining release gates.
+[pinned zero-user candidate rebuild](#pinned-zero-user-candidate-rebuild)
+then verified the source revisions, tests, and repeatable ZIP checksums.
+[Go-live checks](README.md#release-blockers)
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -661,6 +663,32 @@ private TLS resolver lookup, and all 25 scoped IAM simulations.
 The recorded evidence is in `accountless-smoke-verification.json` in the
 zero-user go-live review. [Readiness checks](README.md#portal-v2-accountless-go-live-smoke-test)
 
+#### Pinned zero-user candidate rebuild
+
+Two clean builds from the pinned `fiducia360-redesign` commits produced
+matching portal, membership resolver, and signup writer ZIPs on December 29,
+2026. All 39 frontend tests, 55 middleware tests, and 5 packaged signup tests
+passed. The packaged same-origin and accountless session checks passed. The
+rebuilt main JavaScript matched the deployed portal v2 asset byte for byte.
+The frontend staging workflow completed successfully.
+
+[Frontend `4a66f7684c03d0cffbbb047ed606e7137842f01b`](https://github.com/cericVeritas/veritas-dashboard/commit/4a66f7684c03d0cffbbb047ed606e7137842f01b) ·
+[API `0466c3113347feb3c5cc44d60d0ee0caf2c7188d`](https://github.com/cericVeritas/veritas-dashboard-api/commit/0466c3113347feb3c5cc44d60d0ee0caf2c7188d)
+
+| Rebuilt archive | SHA-256 |
+| --- | --- |
+| `fiducia360-portal.zip` | `1a594fa0765dc03f4095d84c3407119f5f11fb58da06082614959249a065512e` |
+| `fiducia360-membership-resolver.zip` | `74fe6d1249a8a0012dc8891f1aa6eded58a0a09c99ed43a5e317533ffc784ac5` |
+| `fiducia360-signup-writer.zip` | `5d0ee1d7024e2d11e766f387167d9269f17de17dc5acec085a4aa1e727da5d6d` |
+
+These digests identify the rebuilt candidate. Production still uses the
+previously published portal v2, and the restored route and rollback
+artifacts keep their recorded checksums. Promotion of the rebuilt
+packages requires a separate deployment review.
+
+[Rebuild procedure](README.md#rebuild-the-zero-user-candidate) ·
+[Build and test verification](README.md#verified-zero-user-candidate-rebuild)
+
 #### Pending production resource confirmations
 
 - [ ] Verify staff provisioning, customer invitation redemption, account
@@ -672,13 +700,14 @@ zero-user go-live review. [Readiness checks](README.md#portal-v2-accountless-go-
   empty account map, and disabled write and intake settings. Use the passing
   v2 signup smoke test and the v3 Contract Portal rehearsal as evidence.
   [Portal v2 smoke test](#portal-v2-accountless-go-live-smoke-test) ·
+  [Pinned zero-user candidate](#pinned-zero-user-candidate-rebuild) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
   DynamoDB and private S3 bindings on the final release artifact.
-- [ ] Close the remaining technical release gates for the pinned deployment
-  and rollback, security and SMTP credential cutover, Price Lookup, and
-  synthetic claims intake, pricing, audit, and delivery.
+- [ ] Complete full-release deployment and rollback verification, security
+  sign-off and legacy SMTP credential cutover, and production-configured
+  Price Lookup, claims intake, pricing, audit, and delivery checks.
   [Go-live blockers](README.md#release-blockers)
 
 ### Approved pilot claims routing
@@ -877,9 +906,10 @@ scoped rate changes and history on portal version `3` and restored version
 `2` with an empty account map. The [accountless smoke test](#portal-v2-accountless-go-live-smoke-test)
 then passed through the existing route at the approved zero-user launch hostname.
 
-Pin the final frontend, middleware, workspace bindings, and claims workflow
-configuration. Use the hosted review as regression evidence and rerun the
-checks on the intended release artifact and origin. Include the corrected
+The [pinned zero-user candidate rebuild](#pinned-zero-user-candidate-rebuild)
+verified the frontend and middleware source and ZIPs. Pin the remaining
+full-release workspace bindings and claims workflow configuration. Use the
+hosted review to verify the intended release artifact and origin. Include the corrected
 Contract Portal response, the [verified table and IAM bindings](#production-contract-portal-storage-and-iam),
 and live claims and invitation routes in that verification.
 [Pending production resource confirmations](#pending-production-resource-confirmations)

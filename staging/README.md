@@ -345,11 +345,12 @@ Chrome and API checks on version `3`. The pilot returned to version `2`,
 and cleanup confirmed zero of the 14 rehearsal fixtures remained. The
 [portal v2 accountless smoke test](#portal-v2-accountless-go-live-smoke-test)
 passed signup, email redemption, and access isolation at the approved
-zero-user hostname `pilot.fiducia360.io`.
-The [release blockers](#release-blockers) include final artifact and
-workspace verification, production-configured pricing and claims checks,
-security sign-off, SMTP cutover and credential rotation, and deployment
-and rollback.
+zero-user hostname `pilot.fiducia360.io`. The
+[verified zero-user build](#verified-zero-user-candidate-rebuild) passed the
+repeatable rebuild and test checks from pinned GitHub commits.
+The [release blockers](#release-blockers) include workspace verification,
+production-configured pricing and claims checks, security sign-off, legacy
+SMTP cutover and credential rotation, and full-release deployment and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
 [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1547,6 +1548,36 @@ Passed on December 29, 2026 at 17:41 UTC on the approved launch hostname
 
 [Portal v2 smoke test details](production-pilot-proposal.md#portal-v2-accountless-go-live-smoke-test)
 
+### Verified zero-user candidate rebuild
+
+Verified December 29, 2026 from clean GitHub checkouts of
+`fiducia360-redesign`. See the [build procedure](#rebuild-the-zero-user-candidate).
+
+[Frontend `4a66f7684c03d0cffbbb047ed606e7137842f01b`](https://github.com/cericVeritas/veritas-dashboard/commit/4a66f7684c03d0cffbbb047ed606e7137842f01b) ·
+[API `0466c3113347feb3c5cc44d60d0ee0caf2c7188d`](https://github.com/cericVeritas/veritas-dashboard-api/commit/0466c3113347feb3c5cc44d60d0ee0caf2c7188d)
+
+- [x] **Repeatable local build.** Two complete builds generated the same
+  SHA-256 for each ZIP using Node.js `22.24.0`, pnpm
+  `10.11.0`, npm `10.9.2`, and PowerShell `7.7.0`.
+  The archived production v2 main JavaScript and the rebuilt main script
+  matched byte for byte.
+- [x] **Tests.** 39 frontend, 55 middleware, and 5 packaged signup tests
+  passed. The unpacked candidate passed same-origin routing and accountless
+  permissions checks with mocked AWS services.
+- [x] **Production baseline.** The rebuild ran locally. The production
+  pilot remained on portal version `2`, Amplify `dev` stayed on job `5`,
+  and the legacy API stayed healthy.
+
+| Rebuilt archive | SHA-256 |
+| --- | --- |
+| `fiducia360-portal.zip` | `1a594fa0765dc03f4095d84c3407119f5f11fb58da06082614959249a065512e` |
+| `fiducia360-membership-resolver.zip` | `74fe6d1249a8a0012dc8891f1aa6eded58a0a09c99ed43a5e317533ffc784ac5` |
+| `fiducia360-signup-writer.zip` | `5d0ee1d7024e2d11e766f387167d9269f17de17dc5acec085a4aa1e727da5d6d` |
+
+Keep these rebuilt ZIP checksums with the candidate manifest. The active
+Lambda versions and rollback packages are tracked under their existing
+digests. [Pilot proposal](production-pilot-proposal.md#pinned-zero-user-candidate-rebuild)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
@@ -1629,26 +1660,18 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   [Isolated 837 processing and delivery](#pre-release-837-pricing-reconciliation-and-delivery) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification) ·
   [Legacy flat-file upload evidence](#hosted-chrome-upload-verification)
-- [ ] **Reproducible deployment and rollback.** The last production hosting
+- [ ] **Full-release deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
-  The approved pilot hostname serves the pinned v2 archive. Record the
-  signup source revisions needed to rebuild that archive from GitHub.
-  Assemble the complete release from pinned source, including the
-  pre-release membership changes. Record the exact frontend, API, claims
-  workflow, and configuration versions. Set the frontend API origin explicitly
-  during the build so the local development URL cannot become the default.
-  Same-origin routing, Chrome sign-in, and public signup verification passed
-  on pilot version `2`. The temporary version `3` rollout and return to
-  version `2` passed. Verify direct links and middleware and membership
-  compatibility across rollout and rollback of the full pinned release.
-  [Pilot routing and signup](#production-pilot-signup-verification) ·
+  The approved pilot hostname serves the pinned v2 archive. The separate
+  zero-user candidate rebuild has verified source pins and ZIP checksums.
+  Record the final workspace and transaction stack configuration, Java
+  submissions-list package, claims-engine revision, and workflow definition
+  with their checksums. Verify the full rollback bundle and rehearse rollout
+  and restore in staging, including direct links, the same-origin API, and
+  middleware and membership compatibility.
+  [Verified zero-user rebuild](#verified-zero-user-candidate-rebuild) ·
   [Pilot restoration](#production-contract-portal-rehearsal)
-  Retrieve and verify the production rollback bundle, record the deployed
-  transaction stack and configuration, and rehearse restoring the full
-  release in staging. Record the source revisions and checksums for the
-  patched Java listing package, claims engine, and workflow definition in
-  the candidate manifest.
   [Candidate build evidence](#pilot-candidate-review) ·
   [Java package verification](#pre-release-java-submissions-list-dependency-update) ·
   [Isolated claims workflow verification](#pre-release-837-pricing-reconciliation-and-delivery)
@@ -2347,9 +2370,9 @@ and each partner's 999 preference.
 
 ### Rebuild the zero-user candidate
 
-Check out the pinned `fiducia360-redesign` commits for the frontend and API
-in clean directories. Use Node.js `22.24.0`, pnpm `10.11.0`, and PowerShell
-`7`. Install from the committed lockfiles.
+Use the [verified frontend and API source pins](#verified-zero-user-candidate-rebuild)
+in clean checkouts. Use Node.js `22.24.0`, pnpm `10.11.0`, npm
+`10.9.2`, and PowerShell `7.7.0`. Install from the committed lockfiles.
 
 ```powershell
 # In the frontend checkout
@@ -2384,8 +2407,10 @@ deployment review. [Verified production portal v2](#portal-v2-accountless-go-liv
   [Verified artifacts](#pre-release-legacy-mail-hotfix-and-rollback) ·
   [SMTP cutover steps](production-smtp-rotation.md#production-cutover-after-approval)
 - [ ] Record frontend, middleware, and Java SHAs, artifact checksums, deployed
-  versions, and configuration versions. Verify authentication and database
-  log redaction in the exact assembled release and rollback artifacts. Confirm
+  versions, and configuration versions. Carry forward the
+  [verified zero-user checksums](#verified-zero-user-candidate-rebuild).
+  Verify authentication and database log redaction in the exact assembled
+  release and rollback artifacts. Confirm
   the API build selected for either path uses the current signing key.
 - [ ] Rehearse deployment and rollback in staging. Validate tenant and contract
   migration, pricing feeds, backup restoration, and alerts for failures,

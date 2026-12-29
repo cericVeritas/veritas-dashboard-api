@@ -41,8 +41,11 @@ A synthetic user redeemed a delivered verification link and signed in to
 Contract Portal in Chrome. The [production Contract Portal rehearsal](#production-contract-portal-rehearsal)
 then verified Harbor A and Cedar B's rate permissions, isolation, and change
 history on portal version `3`. The pilot returned to version `2`, and
-cleanup confirmed zero of the 14 rehearsal fixtures remained. The
-[go-live checks](README.md#release-blockers) track final release verification.
+cleanup confirmed zero of the 14 rehearsal fixtures remained. Calvin approved
+`pilot.fiducia360.io` for zero-user go-live. The [portal v2 accountless smoke
+test](#portal-v2-accountless-go-live-smoke-test) passed signup, inbox delivery,
+email redemption, and Contract Portal-only access. The
+[go-live checks](README.md#release-blockers) track remaining release gates.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -639,18 +642,36 @@ enabled for the two rehearsal accounts. Claims intake stayed disabled.
 [Portal version 2 restoration](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-contract-activation-restore-v2%2F4b7e4a2b-17c2-4d92-bd3c-4bb46e455a35) ·
 [Readiness checks](README.md#production-contract-portal-rehearsal)
 
+#### Portal v2 accountless go-live smoke test
+
+After Calvin approved [pilot.fiducia360.io](https://pilot.fiducia360.io)
+as the zero-user launch hostname, the controlled test passed on December 29,
+2026 at 17:41 UTC. The existing same-origin route served portal version `2`,
+membership resolver version `1`, and the private signup writer on version
+`1`. The candidate review verified the archived portal package, the
+private TLS resolver lookup, and all 25 scoped IAM simulations.
+
+| Check | Verified result |
+| --- | --- |
+| Public signup | Anonymous signup returned `202` with verification required and no session. Sign-in before redemption returned `401`. |
+| Email and redemption | The controlled SES inbox received one matching message from `invitations@notify.fiducia360.io` at 17:37 UTC. Chrome redeemed the delivered link, displayed confirmation, and cleared the verification fragment. Reuse returned `400`. |
+| Accountless Contract Portal access | Chrome showed Contract Portal as the only feature link and opened it directly. Analytics and Employer Groups routes were denied. There was no account selector or rate control. The API returned only the `contract-portal` role and an empty account list, with no organization. Contract list, detail, history, and creation, account switching, claims, Analytics, and Price Lookup returned `403`. |
+| Route and test profile | API Gateway pointed to the same qualified portal version `2` before and after the test. The account map stayed empty, contract writes and claims intake were disabled, and the legacy API stayed healthy. The synthetic user signed out. Profile `6b33efc25af4bb4ad7d05ec1` is retained for audit, and local credentials were removed. |
+
+The recorded evidence is in `accountless-smoke-verification.json` in the
+zero-user go-live review. [Readiness checks](README.md#portal-v2-accountless-go-live-smoke-test)
+
 #### Pending production resource confirmations
 
 - [ ] Verify staff provisioning, customer invitation redemption, account
   switching, and scoped workspace permissions with approved synthetic accounts
   on the final release artifact and production-configured origin.
   [Accountless signup and same-origin results](#deployed-production-pilot-signup)
-- [ ] Verify the final release's Contract Portal artifact, route, resolver,
-  and scoped role bindings. Use the passing production rehearsal as the
-  baseline for Member and Provider rendering, rate permissions, account
-  isolation, and change history. Keep the customer map empty and writes
-  disabled for a zero-user launch until customer activation is approved.
-  [Production rehearsal](#production-contract-portal-rehearsal) ·
+- [ ] Confirm the launch window, release owner, and rollback owner. Before
+  declaring go-live at the approved hostname, recheck the portal v2 pins,
+  empty account map, and disabled write and intake settings. Use the passing
+  v2 signup smoke test and the v3 Contract Portal rehearsal as evidence.
+  [Portal v2 smoke test](#portal-v2-accountless-go-live-smoke-test) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
@@ -853,7 +874,8 @@ The [hosted Contract Portal retest](#hosted-contract-portal-retest-and-cleanup)
 verified the corrected response and both directions of contract isolation.
 The [production rehearsal](#production-contract-portal-rehearsal) verified
 scoped rate changes and history on portal version `3` and restored version
-`2` with an empty account map.
+`2` with an empty account map. The [accountless smoke test](#portal-v2-accountless-go-live-smoke-test)
+then passed through the existing route at the approved zero-user launch hostname.
 
 Pin the final frontend, middleware, workspace bindings, and claims workflow
 configuration. Use the hosted review as regression evidence and rerun the

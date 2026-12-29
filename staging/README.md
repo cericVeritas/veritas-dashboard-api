@@ -342,7 +342,10 @@ Chrome verified email redemption, sign-in, and Contract Portal-only access
 for one synthetic user without an account. The [production Contract Portal
 rehearsal](#production-contract-portal-rehearsal) passed Harbor A and Cedar B's
 Chrome and API checks on version `3`. The pilot returned to version `2`,
-and cleanup confirmed zero of the 14 rehearsal fixtures remained.
+and cleanup confirmed zero of the 14 rehearsal fixtures remained. The
+[portal v2 accountless smoke test](#portal-v2-accountless-go-live-smoke-test)
+passed signup, email redemption, and access isolation at the approved
+zero-user hostname `pilot.fiducia360.io`.
 The [release blockers](#release-blockers) include final artifact and
 workspace verification, production-configured pricing and claims checks,
 security sign-off, SMTP cutover and credential rotation, and deployment
@@ -1519,20 +1522,44 @@ using the two approved synthetic accounts.
 [Activation, restoration, and cleanup details](production-pilot-proposal.md#production-contract-portal-rehearsal) ·
 [Portal version 2 restoration](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fpilot-contract-activation-restore-v2%2F4b7e4a2b-17c2-4d92-bd3c-4bb46e455a35)
 
+### Portal v2 accountless go-live smoke test
+
+Passed on December 29, 2026 at 17:41 UTC on the approved launch hostname
+[pilot.fiducia360.io](https://pilot.fiducia360.io).
+
+- [x] **Signup and verification.** Anonymous signup returned `202` with no
+  session. Sign-in before redemption returned `401`. The controlled inbox
+  received the verification email from the configured SES sender. Chrome
+  redeemed the delivered link and cleared its fragment. Reuse returned `400`.
+- [x] **Accountless Contract Portal access.** The user signed in with only
+  the `contract-portal` role. Chrome showed Contract Portal from the menu and
+  direct link, denied Analytics and Employer Groups direct links, and showed
+  no account selector or rate controls. The API returned zero accounts and
+  `403` for contract data and history, contract creation, account switching,
+  claims, Analytics, and Price Lookup.
+- [x] **Existing route and launch settings.** Portal version `2` served the
+  same-origin route throughout. The candidate review verified the archive
+  checksums, resolver version `1` over private TLS, signup writer version
+  `1`, and all 25 scoped IAM simulations. The account map was empty, writes
+  and intake were disabled, and the legacy API stayed healthy.
+- [x] **Test closeout.** The synthetic user signed out. Its accountless
+  profile remains for audit, and local working credentials were removed.
+
+[Portal v2 smoke test details](production-pilot-proposal.md#portal-v2-accountless-go-live-smoke-test)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
-- [ ] **Final Contract Portal release configuration.** The production pilot
-  rehearsal passed Member and Provider rendering, scoped roles, rate
-  permissions, and atomic history for both synthetic accounts. Verify the
-  intended release's artifact, same-origin route, and resolver and IAM
-  bindings against that evidence. Confirm the empty account map and disabled
-  writes for a zero-user go-live. Customer rate enablement follows the
+- [ ] **Zero-user launch window and owners.** Confirm the window, release
+  owner, and rollback owner for `pilot.fiducia360.io`. The candidate routing,
+  resolver, scoped IAM, and accountless smoke checks passed on portal v2.
+  Recheck the pinned route, empty account map, and disabled rate writes and
+  intake before declaring go-live. Customer rate enablement follows the
   [customer pilot activation checks](#customer-pilot-activation-checks).
-  [Production Contract Portal rehearsal](#production-contract-portal-rehearsal)
+  [Portal v2 smoke test](#portal-v2-accountless-go-live-smoke-test)
 - [ ] **Production Employer Groups and team data.** The temporary hosted
   review passed account-scoped workspace operations and private downloads
   against the approved DynamoDB and S3 resources. Confirm document
@@ -1549,7 +1576,7 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   access on the production-configured origin. Verify role-scoped access to
   claims, files, groups, contracts, settings, and Analytics. Carry forward the
   verified accountless Contract Portal access and account-data denial.
-  [Live accountless signup](#production-pilot-signup-verification) ·
+  [Verified portal v2 accountless signup](#portal-v2-accountless-go-live-smoke-test) ·
   [Hosted isolation evidence](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
   [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
@@ -1605,7 +1632,9 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
 - [ ] **Reproducible deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
-  Assemble the production-configured release from pinned source, including the
+  The approved pilot hostname serves the pinned v2 archive. Record the
+  signup source revisions needed to rebuild that archive from GitHub.
+  Assemble the complete release from pinned source, including the
   pre-release membership changes. Record the exact frontend, API, claims
   workflow, and configuration versions. Set the frontend API origin explicitly
   during the build so the local development URL cannot become the default.
@@ -2318,9 +2347,9 @@ and each partner's 999 preference.
 
 ### Deployment
 
-- [ ] Close the technical release blockers and confirm the production hostname,
-  release owner, and rollback owner. Customer accounts and user onboarding can
-  follow production go-live.
+- [ ] Close the technical release blockers and confirm the launch window,
+  release owner, and rollback owner for the approved `pilot.fiducia360.io`
+  hostname. Customer onboarding follows its separate activation checks.
 - [ ] Before the SMTP cutover, use the verified SES production sending
   access in `us-east-1`. Verify the configured sender and smoke mailbox,
   and confirm the scoped role, secret, live API baseline, and database
@@ -2334,10 +2363,11 @@ and each partner's 999 preference.
 - [ ] Rehearse deployment and rollback in staging. Validate tenant and contract
   migration, pricing feeds, backup restoration, and alerts for failures,
   throttling, and delayed delivery. Agree on operational thresholds.
-- [ ] After release approval, deploy the backend first, verify existing
-  production behavior, and deploy the production-configured frontend to
-  Amplify `dev`. Keep new customer workflows disabled until the applicable
+- [ ] After release approval, recheck the existing portal v2 route at
+  `pilot.fiducia360.io`, verify the launch safeguards, and record approval to
+  declare go-live. Keep customer workflows disabled until the applicable
   [activation checks](#customer-pilot-activation-checks) pass.
+  [Approved hostname and verification](#portal-v2-accountless-go-live-smoke-test)
 
 ### Verification
 

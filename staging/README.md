@@ -347,8 +347,10 @@ and cleanup confirmed zero of the 14 rehearsal fixtures remained. The
 passed signup, email redemption, and access isolation at the approved
 zero-user hostname `pilot.fiducia360.io`. The
 [verified zero-user build](#verified-zero-user-candidate-rebuild) passed the
-repeatable rebuild and test checks from pinned GitHub commits.
-The [release blockers](#release-blockers) include workspace verification,
+repeatable rebuild and test checks from pinned GitHub commits. The
+[isolated pre-release rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
+passed signup and accountless access on v2 and restored the original
+pre-release portal v1. The [release blockers](#release-blockers) include workspace verification,
 production-configured pricing and claims checks, security sign-off, legacy
 SMTP cutover and credential rotation, and full-release deployment and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
@@ -1578,6 +1580,31 @@ Keep these rebuilt ZIP checksums with the candidate manifest. The active
 Lambda versions and rollback packages are tracked under their existing
 digests. [Pilot proposal](production-pilot-proposal.md#pinned-zero-user-candidate-rebuild)
 
+### Isolated pre-release zero-user deployment and rollback
+
+Passed on December 29, 2026 using the pinned zero-user packages behind the
+dedicated pre-release API. The adapter used the private pre-release
+DocumentDB cluster and a controlled SES inbox.
+
+- [x] **Deploy pinned v2 and verify signup.** Anonymous signup returned
+  `202` without a session. Pre-verification sign-in returned `401`.
+  The delivered email link redeemed with `200`, and reuse returned `400`.
+- [x] **Verify accountless access.** Chrome showed only Contract Portal in
+  feature navigation and allowed its direct link. The profile had zero
+  accounts and no organization. The API returned `403` for contract reads,
+  rate writes, and Analytics. Chrome showed no account selector or rate controls.
+- [x] **Restore portal v1.** CloudFormation reached `UPDATE_COMPLETE`.
+  The API Gateway integration, Lambda checksum, and served revision matched
+  the original v1 baseline. Signup returned to `401`. The existing
+  accountless session and fresh sign-in both worked after rollback. The
+  v2 version was retained and its gateway invoke permission was removed.
+- [x] **Close the rehearsal.** Disabled the synthetic profile and confirmed
+  its session returned `401`. Production stayed on portal v2, Amplify
+  `dev` remained on job `5`, and the legacy API target stayed healthy.
+
+[Isolated rehearsal stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-zero-user-rehearsal%2F9e6447d0-03b6-11f2-8203-12ffd9e9334d) ·
+[Rehearsal detail](production-pilot-proposal.md#isolated-pre-release-zero-user-deployment-and-rollback)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
@@ -1587,10 +1614,12 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
 - [ ] **Zero-user launch window and owners.** Confirm the window, release
   owner, and rollback owner for `pilot.fiducia360.io`. The candidate routing,
   resolver, scoped IAM, and accountless smoke checks passed on portal v2.
-  Recheck the pinned route, empty account map, and disabled rate writes and
-  intake before declaring go-live. Customer rate enablement follows the
+  The isolated deployment and v1 restore also passed. Recheck the pinned
+  route, empty account map, disabled rate writes and intake, and rollback
+  target before declaring go-live. Customer rate enablement follows the
   [customer pilot activation checks](#customer-pilot-activation-checks).
-  [Portal v2 smoke test](#portal-v2-accountless-go-live-smoke-test)
+  [Portal v2 smoke test](#portal-v2-accountless-go-live-smoke-test) ·
+  [Isolated rollback rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
 - [ ] **Production Employer Groups and team data.** The temporary hosted
   review passed account-scoped workspace operations and private downloads
   against the approved DynamoDB and S3 resources. Confirm document
@@ -1663,15 +1692,15 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
 - [ ] **Full-release deployment and rollback.** The last production hosting
   review recorded manually deployed Amplify `dev` job 5. A read-only follow-up
   returned HTTP 404 on all six redesigned routes on the `dev` hostname.
-  The approved pilot hostname serves the pinned v2 archive. The separate
-  zero-user candidate rebuild has verified source pins and ZIP checksums.
-  Record the final workspace and transaction stack configuration, Java
+  The approved pilot hostname serves portal v2. The zero-user rebuild has
+  verified source pins and ZIP checksums, and the isolated portal restore
+  passed. Record the final workspace and transaction stack configuration, Java
   submissions-list package, claims-engine revision, and workflow definition
   with their checksums. Verify the full rollback bundle and rehearse rollout
   and restore in staging, including direct links, the same-origin API, and
   middleware and membership compatibility.
   [Verified zero-user rebuild](#verified-zero-user-candidate-rebuild) ·
-  [Pilot restoration](#production-contract-portal-rehearsal)
+  [Isolated portal rollback](#isolated-pre-release-zero-user-deployment-and-rollback) ·
   [Candidate build evidence](#pilot-candidate-review) ·
   [Java package verification](#pre-release-java-submissions-list-dependency-update) ·
   [Isolated claims workflow verification](#pre-release-837-pricing-reconciliation-and-delivery)
@@ -2412,9 +2441,10 @@ deployment review. [Verified production portal v2](#portal-v2-accountless-go-liv
   Verify authentication and database log redaction in the exact assembled
   release and rollback artifacts. Confirm
   the API build selected for either path uses the current signing key.
-- [ ] Rehearse deployment and rollback in staging. Validate tenant and contract
-  migration, pricing feeds, backup restoration, and alerts for failures,
-  throttling, and delayed delivery. Agree on operational thresholds.
+- [ ] Rehearse full-release deployment and rollback in staging. Validate
+  tenant and contract migration, pricing feeds, backup restoration, and alerts
+  for failures, throttling, and delayed delivery. Agree on operational
+  thresholds. [Completed zero-user portal rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
 - [ ] After release approval, recheck the existing portal v2 route at
   `pilot.fiducia360.io`, verify the launch safeguards, and record approval to
   declare go-live. Keep customer workflows disabled until the applicable
@@ -2463,6 +2493,10 @@ deployment review. [Verified production portal v2](#portal-v2-accountless-go-liv
   [Isolated pricing and delivery evidence](#pre-release-837-pricing-reconciliation-and-delivery)
 
 ### Rollback
+
+The [isolated zero-user rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
+verified restoring the pre-release portal v1 route and preserving accountless
+session access. The checks below cover recovery for the full release.
 
 - [ ] Pause pilot intake and outbound delivery on an isolation, pricing, routing,
   or operational threshold failure.

@@ -47,7 +47,9 @@ test](#portal-v2-accountless-go-live-smoke-test) passed signup, inbox delivery,
 email redemption, and Contract Portal-only access. The
 [pinned zero-user candidate rebuild](#pinned-zero-user-candidate-rebuild)
 then verified the source revisions, tests, and repeatable ZIP checksums.
-[Go-live checks](README.md#release-blockers)
+The [isolated pre-release rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
+passed signup and accountless Contract Portal access before restoring the
+pre-release v1 baseline. [Go-live checks](README.md#release-blockers)
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -689,6 +691,29 @@ packages requires a separate deployment review.
 [Rebuild procedure](README.md#rebuild-the-zero-user-candidate) ·
 [Build and test verification](README.md#verified-zero-user-candidate-rebuild)
 
+#### Isolated pre-release zero-user deployment and rollback
+
+The December 29, 2026 rehearsal switched the dedicated same-origin
+pre-release API from portal v1 to the pinned v2 candidate and back. The
+portal, resolver, and signup writer used the pinned ZIPs. A pre-release
+adapter connected them to isolated Lambdas and private DocumentDB.
+SES delivery was restricted to the controlled inbox.
+
+| Check | Verified result |
+| --- | --- |
+| Signup and email | Anonymous signup returned `202` without issuing a session. Sign-in before verification returned `401`. The controlled inbox received the verification email. Redemption returned `200` and reuse returned `400`. |
+| Accountless access | Chrome exposed only Contract Portal in feature navigation and opened its direct link. The session had zero accounts and no organization. Contract reads and writes and Analytics returned `403`. Chrome showed no account selector or rate controls. |
+| Restored route | CloudFormation reached `UPDATE_COMPLETE` and routed to the original pre-release portal v1. The Lambda checksum matched `5+TWv54Lzanbg2PAwdOBC+8rpin4zT0HcVOGUFWckyk=` and the served revision matched `f9f76019883bc881ee3ba076d6374f13f23ce49f`. The Contract Portal direct link still returned `200`, and anonymous signup returned to its baseline `401`. |
+| Sessions and closeout | The accountless session from v2 remained valid on v1, and a fresh accountless sign-in succeeded. The test profile was then disabled and its session returned `401`. The profile is retained for audit with zero account grants. The v2 Lambda version was retained and its API Gateway invoke permission was removed. |
+
+Production remained on portal v2 and the legacy API target stayed healthy.
+The rehearsal verifies the zero-user portal deployment and restore path.
+Full-release deployment, claims workflow rollback, and workspace recovery
+remain open. Evidence is recorded in `rehearsal-verification.json`.
+
+[Isolated rehearsal stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-zero-user-rehearsal%2F9e6447d0-03b6-11f2-8203-12ffd9e9334d) ·
+[Readiness checks](README.md#isolated-pre-release-zero-user-deployment-and-rollback)
+
 #### Pending production resource confirmations
 
 - [ ] Verify staff provisioning, customer invitation redemption, account
@@ -697,10 +722,10 @@ packages requires a separate deployment review.
   [Accountless signup and same-origin results](#deployed-production-pilot-signup)
 - [ ] Confirm the launch window, release owner, and rollback owner. Before
   declaring go-live at the approved hostname, recheck the portal v2 pins,
-  empty account map, and disabled write and intake settings. Use the passing
-  v2 signup smoke test and the v3 Contract Portal rehearsal as evidence.
+  empty account map, and disabled write and intake settings. Confirm the
+  rollback target and operator using the pre-release rehearsal evidence.
   [Portal v2 smoke test](#portal-v2-accountless-go-live-smoke-test) ·
-  [Pinned zero-user candidate](#pinned-zero-user-candidate-rebuild) ·
+  [Isolated rollback rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
@@ -907,8 +932,10 @@ scoped rate changes and history on portal version `3` and restored version
 then passed through the existing route at the approved zero-user launch hostname.
 
 The [pinned zero-user candidate rebuild](#pinned-zero-user-candidate-rebuild)
-verified the frontend and middleware source and ZIPs. Pin the remaining
-full-release workspace bindings and claims workflow configuration. Use the
+verified the frontend and middleware source and ZIPs. The
+[isolated rollback rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
+verified the portal restore path. Pin the remaining full-release workspace
+bindings and claims workflow configuration. Use the
 hosted review to verify the intended release artifact and origin. Include the corrected
 Contract Portal response, the [verified table and IAM bindings](#production-contract-portal-storage-and-iam),
 and live claims and invitation routes in that verification.

@@ -331,9 +331,11 @@ verified team, group, claim, and document isolation against the approved
 stores. Independent cleanup checks found zero fixtures or probes. The
 [hosted Contract Portal retest](#hosted-contract-portal-retest-and-cleanup)
 verified the `appliesTo` fix and contract isolation for both accounts.
-Compass and AWS checks confirmed zero fixtures after cleanup. The
-[release blockers](#release-blockers) include final artifact and production
-route verification, production-configured pricing and claims checks,
+Compass and AWS checks confirmed zero fixtures after cleanup. AWS verified
+the [production Contract Portal tables and IAM roles](#production-contract-portal-storage-and-iam).
+The [release blockers](#release-blockers) include Contract Portal runtime
+integration, final artifact and production route verification,
+production-configured pricing and claims checks,
 security sign-off, SMTP cutover and credential rotation, and deployment
 and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
@@ -1340,12 +1342,42 @@ the production-configured contract response and rate permissions on the
 final release artifact.
 [Hosted run and cleanup details](production-pilot-proposal.md#hosted-contract-portal-retest-and-cleanup)
 
+### Production Contract Portal storage and IAM
+
+Verified December 29, 2026 at 02:27 UTC after executing
+`contract-portal-storage-review-20261229t021634z`. CloudFormation confirmed all seven
+resources reached `CREATE_COMPLETE`.
+
+- [x] **Contract registry and change history.**
+  `fiducia360-production-contract-portal-registry` and
+  `fiducia360-production-contract-portal-history` are active.
+  Both tables use `alias/aws/dynamodb` for encryption at rest and have
+  35-day PITR and deletion protection enabled.
+- [x] **Four account-scoped roles.** AWS verified the reader and writer
+  roles for `f360-pilot-a` and `f360-pilot-b`, including exact
+  trust and permissions on the registry partition and history key prefix.
+  The writer policies permit rate changes and history inserts only inside
+  a transaction.
+- [x] **Unattached runtime policy.** IAM verified `PortalAssumeRolePolicy`
+  has zero attachments and zero uses as a permissions boundary.
+
+The [Contract Portal runtime integration](#release-blockers) remains open.
+
+[CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-portal%2F4b396be0-032e-11f2-b944-0efff11cdf1b) · [Verified schemas, role ARNs, and policy](production-pilot-proposal.md#production-contract-portal-storage-and-iam)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
 verification. Production can launch with zero onboarded users. Customer
 onboarding follows the separate [activation checks](#customer-pilot-activation-checks).
 
+- [ ] **Contract Portal runtime integration.** Bind the verified registry and
+  history tables. During the approved runtime integration, attach the managed
+  policy and select the account-scoped reader or writer role from the
+  authenticated active account and server-side rate permissions. Verify both
+  directions of contract and history isolation and confirm permitted rate
+  changes create a matching history entry in the same transaction.
+  [Verified Contract Portal resources](#production-contract-portal-storage-and-iam)
 - [ ] **Final Contract Portal response and rate permissions.** The temporary
   hosted Chrome retest passed. On the final release artifact, verify that
   the production-configured response includes `appliesTo` and the rate
@@ -2168,8 +2200,9 @@ and each partner's 999 preference.
   [Hosted review evidence](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 - [ ] Repeat the hosted Contract Portal checks on the final release artifact
   and production-configured origin. Verify `appliesTo` and rate fields,
-  scoped rendering, and foreign-contract denial. Verify administrator rate
-  changes and analyst write denials using synthetic accounts.
+  scoped rendering, and foreign-contract denial. With both verified tables
+  and the account-scoped roles wired in, verify administrator rate changes,
+  matching history events, and analyst write denials using synthetic accounts.
   [Hosted Contract Portal retest evidence](#hosted-contract-portal-retest-and-cleanup)
 - [ ] Verify the candidate runs the scanned Java listing package. Check date
   and status filters, complete cursor pagination, and cross-account denial

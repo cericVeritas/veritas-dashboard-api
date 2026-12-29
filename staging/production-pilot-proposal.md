@@ -30,8 +30,10 @@ then verified Harbor A and Cedar B isolation using the approved DocumentDB,
 DynamoDB, and S3 bindings. Cleanup was verified at zero across all three
 stores. The [hosted Contract Portal retest](#hosted-contract-portal-retest-and-cleanup)
 confirmed the `appliesTo` fix, both accounts' contract isolation, and zero
-fixtures after cleanup. The final release artifact still needs the
-[remaining go-live checks](README.md#release-blockers).
+fixtures after cleanup. The [production Contract Portal stack](#production-contract-portal-storage-and-iam)
+created the verified contract registry, change-history table, and four
+scoped IAM roles. The portal runtime binding and the other
+[go-live checks](README.md#release-blockers) are pending.
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -456,6 +458,50 @@ production services and customer data were unchanged.
 The hosted review exercised synthetic contracts and test-inbox signup.
 [Hosted checklist evidence](README.md#hosted-contract-portal-retest-and-cleanup)
 
+#### Production Contract Portal storage and IAM
+
+AWS verified the deployment on December 29, 2026 at 02:27 UTC. Change set
+`contract-portal-storage-review-20261229t021634z` created seven resources in
+stack `fiducia360-production-contract-portal` in account `788082721267`,
+region `us-east-1`. The stack reached `CREATE_COMPLETE`.
+
+| Table | Partition key | Sort key |
+| --- | --- | --- |
+| `fiducia360-production-contract-portal-registry` | `clientId` (string) | `contractId` (string) |
+| `fiducia360-production-contract-portal-history` | `contractKey` (string, `clientId#contractId`) | `revision` (number) |
+
+Both tables are active with on-demand capacity, AWS-managed KMS encryption
+through `alias/aws/dynamodb`, 35-day point-in-time recovery (PITR), and
+deletion protection. The reviewed stack template retains both tables on
+removal or replacement.
+
+| Verified IAM role | Claims client | ARN |
+| --- | --- | --- |
+| `PilotAContractReader` | `f360-pilot-a` | `arn:aws:iam::788082721267:role/fiducia360-production-contract-PilotAContractReader-VyWcha46ISkP` |
+| `PilotAContractWriter` | `f360-pilot-a` | `arn:aws:iam::788082721267:role/fiducia360-production-contract-PilotAContractWriter-spa3604pSxJr` |
+| `PilotBContractReader` | `f360-pilot-b` | `arn:aws:iam::788082721267:role/fiducia360-production-contract-PilotBContractReader-Xsha2jVRio8y` |
+| `PilotBContractWriter` | `f360-pilot-b` | `arn:aws:iam::788082721267:role/fiducia360-production-contract-PilotBContractWriter-799Dj0tjNRNl` |
+
+AWS verified the exact trust and inline policies for all four roles. Readers
+can read their own registry and history. Writers can read their own registry
+for revision checks and write registry and history changes in a transaction
+within their own partition and history prefix.
+
+The `PortalAssumeRolePolicy` managed policy (`v1`) matches
+the reviewed policy. IAM reported zero attachments and zero uses as a
+permissions boundary.
+
+`arn:aws:iam::788082721267:policy/fiducia360-production-contract-portal-PortalAssumeRolePolicy-cwBvNXaMyyfi`
+
+Production runtime integration is pending. The portal must bind both tables
+and select the reader or writer role from the authenticated active account
+and server-side rate permissions. Attach the managed policy to
+`fiducia360-production-portal-runtime` during the approved integration.
+Verify both accounts’ contract and history isolation and admin and analyst
+rate permissions on the final artifact with synthetic records.
+
+[CloudFormation stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-portal%2F4b396be0-032e-11f2-b944-0efff11cdf1b) · [Readiness checklist](README.md#production-contract-portal-storage-and-iam)
+
 #### Pending production resource confirmations
 
 - [ ] Wire the reviewed membership and workspace bindings into the final
@@ -466,6 +512,11 @@ The hosted review exercised synthetic contracts and test-inbox signup.
   both contract labels render in Chrome, foreign contracts are denied, and
   the UI and API enforce administrator and analyst rate permissions.
   [Contract Portal release check](README.md#release-blockers)
+- [ ] Integrate the verified Contract Portal tables and scoped IAM roles into
+  the production-configured release. Bind the two table references, attach
+  the policy to the approved portal runtime during integration, and verify
+  role selection and transactional history for both synthetic accounts.
+  [Verified Contract Portal resources](#production-contract-portal-storage-and-iam)
 - [ ] Confirm document retention and backup coverage, the recovery rehearsal,
   and the document KMS key owner. Recheck the reviewed account-scoped
   DynamoDB and private S3 bindings on the final release artifact.
@@ -669,8 +720,8 @@ verified the corrected response and both directions of contract isolation.
 Pin the final frontend, middleware, workspace bindings, and claims workflow
 configuration. Use the hosted review as regression evidence and rerun the
 checks on the intended release artifact and origin. Include the corrected
-Contract Portal response and live claims and invitation routes in that
-verification.
+Contract Portal response, the [verified table and IAM bindings](#production-contract-portal-storage-and-iam),
+and live claims and invitation routes in that verification.
 [Pending production resource confirmations](#pending-production-resource-confirmations)
 
 ## First customer pilot onboarding plan

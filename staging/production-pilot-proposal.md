@@ -55,8 +55,9 @@ and rollback. The [hosted workspace review](#december-29-hosted-membership-works
 found missing workspace grants. The [isolated Harbor and Cedar recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
 passed both restore paths and verified cleanup. The
 [December 30 production backup verification](#december-30-production-backup-verification)
-confirmed the encrypted S3 snapshot. S3 continuous recovery and DynamoDB
-vault-key verification remain open with the other
+confirmed the encrypted S3 snapshot and found that the first scheduled
+DynamoDB backup reports the table's key. S3 continuous recovery and the
+DynamoDB vault-key discrepancy remain open with the other
 [go-live gates](README.md#release-blockers).
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
@@ -846,9 +847,18 @@ The production portal still routed to version 2.
 | Check | Verified evidence | Open verification |
 | --- | --- | --- |
 | S3 snapshot | Job `320823b4-d478-4fd0-be82-7ed214badc0c` completed at 04:45:13 UTC on December 30, 2026. The recovery point uses the pilot vault's customer-managed KMS key, has 90-day retention, and expires March 30, 2027. AWS returned restore metadata for the point. | Production restore and document decryption remain part of scoped recovery verification. |
-| S3 continuous recovery | The 35-day rule, bucket EventBridge delivery, and AWS-managed event target were verified. No continuous job or recovery point was listed as of 04:46 UTC on December 30. | Verify the first continuous recovery point and its restorable time range after the December 31, 01:00–02:00 UTC start window. |
-| DynamoDB workspace | Native PITR remains 35 days. The first on-demand AWS Backup recovery point completed with 90-day retention. AWS reports the source table key, `alias/aws/dynamodb`, although the destination vault uses customer-managed key `3584b076-3d5a-4733-b231-8fb982ca7f14`. CloudTrail recorded the advanced `StartAwsBackupJob` call. | Check the reported encryption key on the first scheduled recovery point and resolve the discrepancy. |
+| S3 continuous recovery | The 35-day rule, bucket EventBridge delivery, and AWS-managed event rule were enabled. AWS listed zero continuous jobs and recovery points as of 05:33:46 UTC on December 30, 2026. | Verify the first continuous recovery point and its restorable time range after the December 31, 01:00–02:00 UTC start window. |
+| DynamoDB workspace | Native PITR remains 35 days. The first scheduled snapshot completed at 05:32:26 UTC on December 30, 2026, with 90-day retention. AWS Backup reports the same AWS-managed source table key on both the scheduled and on-demand recovery points. | Resolve the discrepancy between the recovery point key and the approved vault key. |
 | DocumentDB membership | Native backup retention is 14 days. The first encrypted snapshot completed with 90-day retention and the expected source key. | Scoped production restore verification remains open. |
+
+The first scheduled DynamoDB job `85CF1B2D-9EC7-D46F-C65E-8C0D1B212C33`
+ran under `DailyDatabaseSnapshots` and created recovery point
+`8e8195a8-23b8-3a22-8e64-eca3163851d8`. AWS Backup reports that point as
+encrypted with `alias/aws/dynamodb` (key
+`1a46876f-765a-446b-92b9-ee7e715d1a49`). The destination vault uses the
+customer-managed key `3584b076-3d5a-4733-b231-8fb982ca7f14`. CloudTrail
+recorded the advanced `StartAwsBackupJob` call for the earlier on-demand
+backup.
 
 The execution evidence is recorded in
 `production-backup-execution-evidence.json` and
@@ -871,11 +881,12 @@ owns the document key and recovery decisions.
   release decision is made.
   [Approved window and passed preflight](#december-29-zero-user-production-preflight) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
-- [ ] Verify S3 continuous recovery, reconcile the DynamoDB recovery point
-  key with the approved vault key, and close scoped production recovery
-  access verification, including document-key grant inventory and restore
-  decryption authority. The backup rollout and S3, DynamoDB, and DocumentDB
-  snapshot verification are complete. Calvin Eric owns recovery decisions.
+- [ ] Verify the first S3 continuous recovery point and restorable time
+  range and resolve the confirmed DynamoDB vault-key discrepancy. Verify
+  scoped production recovery access, including the document-key grant
+  inventory and restore decryption authority. The backup rollout and first
+  snapshots for all three stores are verified. Calvin Eric owns recovery
+  decisions.
   [Production backup verification](#december-30-production-backup-verification)
 - [ ] Complete production security evidence and sign-off, including
   historical exposure and Compass transcript handling.

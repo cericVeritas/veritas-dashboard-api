@@ -52,8 +52,9 @@ passed signup and accountless Contract Portal access before restoring the
 pre-release v1 baseline. The [December 29 production preflight](#december-29-zero-user-production-preflight)
 passed on the existing portal v2 route. Calvin Eric owns the release decision
 and rollback. The [hosted workspace review](#december-29-hosted-membership-workspace-and-recovery-review)
-found missing workspace grants and unverified coordinated recovery. Go-live
-remains on hold pending the [remaining gates](README.md#release-blockers).
+found missing workspace grants. The [isolated Harbor and Cedar recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
+passed both restore paths and verified cleanup. Go-live remains on hold
+pending production backup rollout and the [remaining gates](README.md#release-blockers).
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -712,8 +713,10 @@ SES delivery was restricted to the controlled inbox.
 
 Production remained on portal v2 and the legacy API target stayed healthy.
 The rehearsal verifies the zero-user portal deployment and restore path.
-Full-release deployment, claims workflow rollback, and workspace recovery
-remain open. Evidence is recorded in `rehearsal-verification.json`.
+Full-release deployment and claims workflow rollback remain open. The
+[later isolated recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal) verified membership,
+workspace rows, and linked documents. Evidence for the portal rehearsal
+is recorded in `rehearsal-verification.json`.
 
 [Isolated rehearsal stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-pre-release-zero-user-rehearsal%2F9e6447d0-03b6-11f2-8203-12ffd9e9334d) ·
 [Readiness checks](README.md#isolated-pre-release-zero-user-deployment-and-rollback)
@@ -763,21 +766,69 @@ invoke grant, and team invitations and role changes are disabled. The
 December 28 Harbor and Cedar rehearsal verified workspace permissions and
 isolation using a separate archive and scoped fixture permissions.
 
-| Store | Verified retention and recovery inputs | Open verification |
+| Store | Verified retention and recovery inputs | Follow-up identified during the review |
 | --- | --- | --- |
 | DynamoDB workspace | 35-day PITR is enabled. The observed restore range was December 27 at 02:53:11 UTC through December 29 at 20:11:02 UTC. Deletion protection is on and TTL is disabled. No on-demand backup was listed. | Restore to an isolated table and verify account-scoped access to the recovered records. |
 | Private S3 documents | Versioning, public-access blocks, TLS-only access, SSE-KMS, and S3 Bucket Keys are enabled. No lifecycle rule, replication, Object Lock, or AWS Backup recovery point was found in `us-east-1`. | Approve document retention and backup coverage for permanently lost versions, then verify recovery of a document and its workspace link. |
 | DocumentDB membership | The encrypted cluster has 1-day automated backup retention. Its latest restorable time was December 29 at 20:13:00 UTC, and the encrypted manual snapshot `fiducia360-pilot-dba-prechange-20261228t023145` was available. | Confirm the retention period and verify private restore and per-account grants in an isolated cluster. |
 | Document KMS key | The approved key and alias were active with rotation enabled. CloudFormation retains the key, bucket, and table on deletion and replacement. | Name the key owner, confirm the recovery role and grant inventory, and verify decryption of a restored object. AWS denied `kms:ListGrants` during this review. |
 
-No production changes or restore were performed. Coordinated recovery of
-membership, workspace records, and linked documents remains unverified.
-The zero-user go-live decision remains on hold under the current checklist.
-Evidence is recorded in `hosted-workspace-verification.md`.
+The hosted review used read-only checks. The
+[later isolated recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal) verified coordinated
+restores of membership, workspace records, and linked documents.
+Evidence for the hosted review is recorded in `hosted-workspace-verification.md`.
 
 [Prior hosted isolation](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
 [Verified workspace resources](#production-workspace-resource-verification) ·
 [Readiness checks](README.md#december-29-hosted-membership-workspace-and-recovery-review)
+
+#### December 29 Harbor and Cedar isolated recovery rehearsal
+
+Calvin Eric approved the retention and backup plan and is the document KMS
+key owner and recovery owner. The approvals apply to the pilot recovery
+design. Production retained its existing settings during the rehearsal.
+
+| Store | Approved retention and backup coverage |
+| --- | --- |
+| DocumentDB membership | 14 days of native point-in-time recovery (PITR) and 90 days of daily encrypted AWS Backup snapshots. Take an encrypted on-demand snapshot before a planned membership migration. |
+| DynamoDB workspace | Keep 35 days of native PITR and 90 days of daily AWS Backup recovery points. |
+| Private S3 documents | Keep versioning, retain noncurrent versions for 90 days, and keep automatic expiry disabled for current documents. Use 35 days of continuous AWS Backup recovery and 90 days of daily snapshots in the same vault. |
+
+Run `f360-recovery-261229203614` verified both Harbor and Cedar through
+point-in-time recovery and the snapshot fallback in isolated pre-release.
+Both paths restored two DocumentDB accounts, seven users, four invitation
+records, and the expected indexes and grants. They recovered all six
+DynamoDB workspace rows, both group-to-document links, and three S3
+versions across two document keys. Both current document hashes and
+Harbor's prior version matched. Backup recovery retrieved Cedar's document
+after the source version was permanently deleted.
+
+The isolated verifier ran the pinned membership and workspace handlers.
+Both admins could edit their own groups, both analysts could read their
+groups and documents, and analyst edits and cross-account downloads
+returned `403`. Account switching and the denial of revoked access passed.
+The point-in-time checkpoint at 21:35:58 UTC was 9 minutes 42 seconds
+before the simulated fault. Full verification finished 8 minutes 12
+seconds after the fault, following backup initialization and staging.
+
+Both CloudFormation stacks reached `DELETE_COMPLETE`. The inventory found
+zero rehearsal stores, recovery points, workers, or network interfaces.
+Cleanup removed ten object versions and delete markers, stopped a
+follow-on S3 backup job, and verified removal of the vault. AWS disabled
+the three temporary KMS keys and scheduled their deletion for January 5,
+2027. Production remained on portal v2 with an empty account map and
+disabled rate writes and intake. Its DocumentDB retention remained one
+day, workspace PITR remained 35 days, and the document bucket retained
+versioning.
+
+The isolated recovery rehearsal is complete. Production rollout and
+verification of the approved backup settings, recovery role, and
+document-key grants remain open. Evidence is recorded under
+`f360-recovery-261229203614` in `rehearsal-results.md`,
+`restore-evidence.json`, and `cleanup-evidence.json`.
+
+[Hosted production findings](#december-29-hosted-membership-workspace-and-recovery-review) ·
+[Readiness checks](README.md#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
 
 #### Pending production resource confirmations
 
@@ -792,11 +843,11 @@ Evidence is recorded in `hosted-workspace-verification.md`.
   release decision is made.
   [Approved window and passed preflight](#december-29-zero-user-production-preflight) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
-- [ ] Approve document retention and backup coverage, confirm the
-  DocumentDB retention period, and designate the document-key owner and
-  recovery role. Verify an isolated restore of membership, workspace records,
-  and linked document versions, including scoped access and decryption.
-  [Retention and recovery findings](#december-29-hosted-membership-workspace-and-recovery-review)
+- [ ] Apply the approved backup and retention settings to the production
+  pilot under a separate change review. Verify production recovery points,
+  backup and restore role bindings, document-key grant inventory, and
+  decryption authority. Calvin Eric owns the key and recovery decisions.
+  [Approved retention and passed isolated restore](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
 - [ ] Complete production security evidence and sign-off, including
   historical exposure and Compass transcript handling.
 - [ ] Complete the legacy SMTP cutover and confirm revocation of the

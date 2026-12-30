@@ -353,8 +353,9 @@ passed signup and accountless access on v2 and restored the original
 pre-release portal v1. The [December 29 production preflight](#december-29-zero-user-production-preflight)
 passed during the approved window with Calvin Eric as release owner and rollback
 operator. The [hosted workspace review](#december-29-hosted-membership-workspace-and-recovery-review)
-verified the accountless surface and found missing workspace grants and
-unverified coordinated recovery. The [release blockers](#release-blockers)
+verified the accountless surface and found missing workspace grants. The
+[isolated Harbor and Cedar recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
+passed both restore paths and verified cleanup. The [release blockers](#release-blockers)
 also include production pricing and claims checks, security sign-off, legacy
 SMTP cutover and credential revocation, and full-release deployment and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
@@ -1660,10 +1661,45 @@ was performed. The go-live decision is pending the remaining gates.
 
 The [December 28 hosted rehearsal](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 verified two synthetic accounts using a separate build and scoped grants.
-Final hosted workspace permissions and coordinated recovery remain open.
-The review was read-only and no restore was run.
+Final hosted workspace permissions remain open. The
+[later isolated recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal) verified coordinated
+recovery of membership, workspace records, and linked documents.
 
 [Production findings](production-pilot-proposal.md#december-29-hosted-membership-workspace-and-recovery-review)
+
+### December 29 Harbor and Cedar isolated recovery rehearsal
+
+Run `f360-recovery-261229203614` used isolated resources and synthetic
+Harbor and Cedar accounts. Calvin Eric approved the backup plan and owns
+the document KMS key and recovery decisions.
+
+- [x] **Retention and backup coverage approved.** DocumentDB has a 14-day
+  native PITR target, DynamoDB keeps 35-day native PITR, and versioned S3
+  has a 35-day continuous backup target. The plan calls for 90-day daily
+  recovery points for all three stores, 90-day S3 noncurrent version
+  retention, and automatic expiry disabled for current S3 objects.
+- [x] **Point-in-time and snapshot restores passed for both pilots.**
+  Each path restored 2 accounts, 7 users, 4 invitations, 6 workspace
+  rows, and 3 document versions. Both group-to-document links and the
+  current and prior document hashes matched. Cedar's document came
+  back after permanent deletion of the source version.
+- [x] **Restored permissions verified.** The isolated app handlers allowed
+  admin edits and analyst reads and returned `403` for analyst edits and
+  cross-account document access. Account switching and revoked-access
+  denial passed. Point-in-time recovery verification finished 8 minutes
+  12 seconds after the simulated fault.
+- [x] **Cleanup verified.** Both stacks reached `DELETE_COMPLETE`.
+  Ten document versions and delete markers were removed. The rehearsal
+  stores, backup vault, recovery points, workers, and network interfaces
+  were removed. The three temporary KMS keys are disabled and scheduled
+  for deletion on January 5, 2027.
+
+Production stayed unchanged. Portal v2 retained empty account mappings
+and disabled rate writes and intake. Production DocumentDB retained its
+one-day automated backup setting. Applying the approved production backup
+settings and verifying scoped recovery access remain open.
+
+[Approved policy and restore evidence](production-pilot-proposal.md#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
 
 ### Release blockers
 
@@ -1693,13 +1729,13 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   [Live permission findings](#december-29-hosted-membership-workspace-and-recovery-review) ·
   [Earlier hosted isolation](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
   [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome)
-- [ ] **Workspace retention and recovery.** Approve document retention,
-  backup coverage for permanent version loss, and the DocumentDB retention
-  period. Name the document-key owner and verify the recovery role and
-  key grants. Rehearse a coordinated, isolated restore of DocumentDB
-  membership, DynamoDB workspace records, and linked document versions.
-  Verify account isolation and decryption on the restored data.
-  [Verified retention and recovery inputs](#december-29-hosted-membership-workspace-and-recovery-review)
+- [ ] **Production workspace backup configuration and recovery access.**
+  Apply the approved retention and backup settings under a separate
+  production change review. Verify recovery points, scoped backup and
+  restore roles, document-key grants, and decryption authority. Calvin
+  Eric owns the key and recovery decisions. Both isolated restore paths
+  and cleanup passed.
+  [Approved retention and isolated restore results](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.
@@ -1771,8 +1807,9 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   production-configured candidate and record the evidence before release.
   The pre-release middleware driver, frontend, and Java submissions-list
   dependency findings are resolved. Both audits of the patched legacy API lockfile are clean.
-  MFA and SSO, an attributable audit trail, and a complete restore rehearsal
-  remain open. Verify the updated driver, API and frontend lockfiles, Java
+  MFA and SSO, an attributable audit trail, and full-release recovery
+  verification remain open. The isolated workspace restore passed.
+  Verify the updated driver, API and frontend lockfiles, Java
   listing package, and supported Node.js runtime on the production-configured
   candidate. Rerun listing, pagination, and account isolation there with
   synthetic client mappings.
@@ -1851,9 +1888,10 @@ the evidence.
   penetration test and link findings to remediation or risk acceptance.
 - [ ] **Recovery and incident response.** Confirm backup coverage,
   frequency, and retention for the production claim files, account and
-  membership records, and submission data. Restore the required stores in
-  staging and record data integrity, per-account access, and recovery
-  results. Record the approved incident response and disaster recovery
+  membership records, and submission data. The isolated workspace rehearsal
+  verified membership, linked documents, and per-account access. Verify
+  full-release recovery, including claims files and submission data.
+  Record the approved incident response and disaster recovery
   plan editions and the pilot's escalation owner.
 - [ ] **Runtime dependencies and AI.** Record the service's runtime
   components and third-party data flows. Confirm whether the application
@@ -1947,11 +1985,13 @@ DynamoDB tables had point-in-time recovery disabled and returned zero
 available on-demand or AWS Backup recovery points. The claims file bucket
 had versioning unset and returned zero AWS Backup recovery points. The
 private inbox bucket had versioning enabled. **Blocked:** the required
-end-to-end restore could not run because the candidate lacked recovery
-points for submission and workspace records and claim files. Recovering
-DocumentDB alone would leave those stores unverified. The approved
-incident response and disaster recovery plans, recovery targets, and
-pilot escalation owner still need evidence.
+end-to-end restore could not run during this review because the candidate
+lacked recovery points for submission and workspace records and claim
+files. The [later isolated workspace recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
+verified membership, workspace records, and documents. Production
+backup coverage, claims and submission recovery, incident response and
+disaster recovery plans, recovery targets, and the pilot escalation
+owner still need evidence.
 [DynamoDB point-in-time recovery](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Point-in-time-recovery.html) ·
 [DocumentDB backup and restore](https://docs.aws.amazon.com/documentdb/latest/devguide/backup_restore.html)
 

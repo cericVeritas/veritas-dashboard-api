@@ -355,9 +355,12 @@ passed during the approved window with Calvin Eric as release owner and rollback
 operator. The [hosted workspace review](#december-29-hosted-membership-workspace-and-recovery-review)
 verified the accountless surface and found missing workspace grants. The
 [isolated Harbor and Cedar recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
-passed both restore paths and verified cleanup. The [release blockers](#release-blockers)
-also include production pricing and claims checks, security sign-off, legacy
-SMTP cutover and credential revocation, and full-release deployment and rollback.
+passed both restore paths and verified cleanup. The
+[December 30 production backup verification](#december-30-production-backup-verification)
+confirmed the encrypted S3 snapshot. The [release blockers](#release-blockers)
+include S3 continuous recovery, DynamoDB vault-key verification, production
+pricing and claims checks, security sign-off, legacy SMTP cutover and credential
+revocation, and full-release deployment and rollback.
 Customer identities, mailboxes, and partner routing are tracked in the
 [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1694,12 +1697,44 @@ the document KMS key and recovery decisions.
   were removed. The three temporary KMS keys are disabled and scheduled
   for deletion on January 5, 2027.
 
-Production stayed unchanged. Portal v2 retained empty account mappings
-and disabled rate writes and intake. Production DocumentDB retained its
-one-day automated backup setting. Applying the approved production backup
-settings and verifying scoped recovery access remain open.
+During the rehearsal, production portal v2 retained empty account
+mappings and disabled rate writes and intake. DocumentDB retained its
+one-day automated backup setting until the
+[production backup deployment](#december-30-production-backup-verification).
 
 [Approved policy and restore evidence](production-pilot-proposal.md#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
+
+### December 30 production backup verification
+
+- [x] **Production backup configuration deployed.** DocumentDB has 14 days
+  of native PITR. DynamoDB retains 35 days of native PITR. S3 retains
+  noncurrent versions for 90 days and has a 35-day continuous backup rule.
+  The scoped backup and restore role policies and KMS key policies
+  matched the approved configuration. CloudTrail confirmed the vault grant.
+- [x] **S3 snapshot verified.** The approved metrics permission update
+  allowed job `320823b4-d478-4fd0-be82-7ed214badc0c` to complete at
+  04:45:13 UTC on December 30, 2026. The recovery point uses the vault's
+  customer-managed KMS key, expires March 30, 2027 under the 90-day policy,
+  and has restore metadata.
+- [x] **Database snapshots verified.** The first DocumentDB and DynamoDB
+  recovery points completed with encryption and 90-day retention.
+  DocumentDB uses the expected source key.
+- [ ] **S3 continuous recovery.** The 35-day rule, bucket EventBridge
+  delivery, and AWS-managed event target were verified. AWS listed no
+  continuous point or job as of 04:46 UTC on December 30. Verify the first
+  continuous point and its restorable time range after the scheduled
+  December 31, 01:00–02:00 UTC start window.
+- [ ] **DynamoDB vault-key verification.** The first on-demand recovery
+  point reports the table key `alias/aws/dynamodb`. The approved vault
+  uses customer-managed key `3584b076-3d5a-4733-b231-8fb982ca7f14`.
+  CloudTrail confirms the advanced backup API was used. Check the first
+  scheduled recovery point and resolve the reported key discrepancy.
+- [ ] **Scoped production recovery access.** Confirm the document-key
+  grant inventory and validate restore-role decryption authority in an
+  approved isolated restore. AWS denied direct grant enumeration during
+  the production check. Calvin Eric owns recovery decisions.
+
+[Production backup evidence and scope](production-pilot-proposal.md#december-30-production-backup-verification)
 
 ### Release blockers
 
@@ -1729,13 +1764,13 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   [Live permission findings](#december-29-hosted-membership-workspace-and-recovery-review) ·
   [Earlier hosted isolation](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
   [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome)
-- [ ] **Production workspace backup configuration and recovery access.**
-  Apply the approved retention and backup settings under a separate
-  production change review. Verify recovery points, scoped backup and
-  restore roles, document-key grants, and decryption authority. Calvin
-  Eric owns the key and recovery decisions. Both isolated restore paths
-  and cleanup passed.
-  [Approved retention and isolated restore results](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
+- [ ] **Production workspace recovery verification.** The backup rollout
+  and the first S3, DynamoDB, and DocumentDB snapshots are verified.
+  Verify S3 continuous recovery, resolve the DynamoDB vault-key discrepancy,
+  and confirm scoped restore access, document-key grants, and decryption
+  authority. Both isolated restore paths and cleanup passed.
+  [Production backup results](#december-30-production-backup-verification) ·
+  [Isolated restore results](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
 - [ ] **Historical exposure follow-up.** Have the security owner record the
   incident assessment and sign-off. Account for access to the affected journal
   and any retained exports or copies, and record evidence-retention decisions.

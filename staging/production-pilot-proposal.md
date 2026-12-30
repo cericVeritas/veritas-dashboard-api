@@ -53,8 +53,11 @@ pre-release v1 baseline. The [December 29 production preflight](#december-29-zer
 passed on the existing portal v2 route. Calvin Eric owns the release decision
 and rollback. The [hosted workspace review](#december-29-hosted-membership-workspace-and-recovery-review)
 found missing workspace grants. The [isolated Harbor and Cedar recovery rehearsal](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
-passed both restore paths and verified cleanup. Go-live remains on hold
-pending production backup rollout and the [remaining gates](README.md#release-blockers).
+passed both restore paths and verified cleanup. The
+[December 30 production backup verification](#december-30-production-backup-verification)
+confirmed the encrypted S3 snapshot. S3 continuous recovery and DynamoDB
+vault-key verification remain open with the other
+[go-live gates](README.md#release-blockers).
 Customer invitations and customer-specific intake and delivery stay disabled until
 the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
 are complete.
@@ -821,14 +824,39 @@ disabled rate writes and intake. Its DocumentDB retention remained one
 day, workspace PITR remained 35 days, and the document bucket retained
 versioning.
 
-The isolated recovery rehearsal is complete. Production rollout and
-verification of the approved backup settings, recovery role, and
-document-key grants remain open. Evidence is recorded under
+The isolated recovery rehearsal is complete. Evidence is recorded under
 `f360-recovery-261229203614` in `rehearsal-results.md`,
-`restore-evidence.json`, and `cleanup-evidence.json`.
+`restore-evidence.json`, and `cleanup-evidence.json`. The
+[production backup verification](#december-30-production-backup-verification)
+below records the later deployment and remaining recovery checks.
 
 [Hosted production findings](#december-29-hosted-membership-workspace-and-recovery-review) ·
 [Readiness checks](README.md#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
+
+#### December 30 production backup verification
+
+The approved workspace backup stack and DocumentDB retention change
+completed in `us-east-1`. The follow-up change set
+`pilot-s3-backup-metrics-review-20261230t040940z` added
+`cloudwatch:GetMetricData` in that Region to the scoped backup role.
+The deployed backup and restore role policies and the KMS key policies
+matched the reviewed configuration. CloudTrail confirmed the vault grant.
+The production portal still routed to version 2.
+
+| Check | Verified evidence | Open verification |
+| --- | --- | --- |
+| S3 snapshot | Job `320823b4-d478-4fd0-be82-7ed214badc0c` completed at 04:45:13 UTC on December 30, 2026. The recovery point uses the pilot vault's customer-managed KMS key, has 90-day retention, and expires March 30, 2027. AWS returned restore metadata for the point. | Production restore and document decryption remain part of scoped recovery verification. |
+| S3 continuous recovery | The 35-day rule, bucket EventBridge delivery, and AWS-managed event target were verified. No continuous job or recovery point was listed as of 04:46 UTC on December 30. | Verify the first continuous recovery point and its restorable time range after the December 31, 01:00–02:00 UTC start window. |
+| DynamoDB workspace | Native PITR remains 35 days. The first on-demand AWS Backup recovery point completed with 90-day retention. AWS reports the source table key, `alias/aws/dynamodb`, although the destination vault uses customer-managed key `3584b076-3d5a-4733-b231-8fb982ca7f14`. CloudTrail recorded the advanced `StartAwsBackupJob` call. | Check the reported encryption key on the first scheduled recovery point and resolve the discrepancy. |
+| DocumentDB membership | Native backup retention is 14 days. The first encrypted snapshot completed with 90-day retention and the expected source key. | Scoped production restore verification remains open. |
+
+The execution evidence is recorded in
+`production-backup-execution-evidence.json` and
+`s3-backup-followup-evidence.json` in the production backup review package.
+AWS denied direct KMS grant enumeration during verification. Calvin Eric
+owns the document key and recovery decisions.
+
+[Readiness checks](README.md#december-30-production-backup-verification)
 
 #### Pending production resource confirmations
 
@@ -843,11 +871,12 @@ document-key grants remain open. Evidence is recorded under
   release decision is made.
   [Approved window and passed preflight](#december-29-zero-user-production-preflight) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
-- [ ] Apply the approved backup and retention settings to the production
-  pilot under a separate change review. Verify production recovery points,
-  backup and restore role bindings, document-key grant inventory, and
-  decryption authority. Calvin Eric owns the key and recovery decisions.
-  [Approved retention and passed isolated restore](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
+- [ ] Verify S3 continuous recovery, reconcile the DynamoDB recovery point
+  key with the approved vault key, and close scoped production recovery
+  access verification, including document-key grant inventory and restore
+  decryption authority. The backup rollout and S3, DynamoDB, and DocumentDB
+  snapshot verification are complete. Calvin Eric owns recovery decisions.
+  [Production backup verification](#december-30-production-backup-verification)
 - [ ] Complete production security evidence and sign-off, including
   historical exposure and Compass transcript handling.
 - [ ] Complete the legacy SMTP cutover and confirm revocation of the

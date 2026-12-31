@@ -912,8 +912,22 @@ owns the document key and recovery decisions.
   production recovery access, including the document-key grant inventory
   and restore decryption authority. Calvin Eric owns recovery decisions.
   [Production backup verification](#december-30-production-backup-verification)
-- [ ] Complete production security evidence and sign-off, including
-  historical exposure and Compass transcript handling.
+- [ ] Complete production security sign-off. Calvin Eric accepted security
+  ownership and approved the retention plan on December 31, 2026. Preserve
+  the raw journal and Compass evidence in place while access, exports, and
+  any preservation hold are reviewed. Review raw evidence by January 30,
+  2027. Keep the sanitized record under the incident schedule or for
+  12 months from closure if no schedule applies.
+  [Security review evidence](README.md#production-security-incident-follow-up)
+  - The AWS inventory found no direct snapshots or AWS Backup recovery
+    points for the legacy API host and its current volume. A named
+    read-only host session is still needed to verify journal readers,
+    retention, forwarding, and exports. Assign and record the disposition
+    of the unencrypted root volume.
+  - The December 29 Compass captures remain in the local Codex transcript.
+    The current file permissions are verified, the connected Business profile
+    shows no current shared links, and the thread has no local project
+    assignment. Historical reader and export records remain unverified.
 - [ ] Complete the legacy SMTP cutover and confirm revocation of the
   previous credential.
 - [ ] Verify production-configured Price Lookup, audit inputs, and claims

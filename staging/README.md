@@ -709,6 +709,28 @@ candidate remain release gates.
   rollback bundle passed all five auth and database redaction regressions
   on Node.js 23.11.1.
 
+### Production security incident follow-up
+
+Calvin Eric accepted ownership of the security review and approved the
+retention plan on December 31, 2026. Preserve the raw evidence in place
+while the access and export reviews and the preservation-hold check are
+open. Review raw evidence by January 30, 2027. Keep the sanitized incident
+record under the approved incident retention schedule or for 12 months
+from closure if no schedule applies. Any whole-thread deletion requires
+separate approval.
+
+| Evidence | Verified | Still open |
+| --- | --- | --- |
+| Legacy JWT journal | The cutover record confirms the former key appeared in 17 journal entries. CloudTrail recorded 19 root-authorized EC2 Instance Connect key pushes for `ec2-user` on December 14. The scoped AWS inventory found no direct snapshots or AWS Backup recovery points for the running host and its current volume. | Confirm effective Linux journal readers, retention and forwarding, and any host exports through a named read-only session. The available AWS session is root and the instance is outside Session Manager. The current root volume is unencrypted and needs a recorded disposition. |
+| Compass transcript | The local Codex transcript retains six distinct password hashes across two captures. Its Windows permissions allow the workstation owner, Administrators, SYSTEM, and two local Codex sandbox identities to read it. No additional matches were found in 96 scoped local files. The connected Veritas Allies Business profile showed no current shared links, and the local Codex thread has no project assignment. | The Business admin console showed no thread-level reader or export history. Historical sharing, independent copies, and actual readers remain unverified. Confirm retained copies with the workspace administrator or provider. |
+
+The AWS key-push events establish a connection path. They do not establish
+who read the journal. Workspace membership or a current empty share-link
+list does not establish the transcript's historical audience. No evidence
+was deleted or exported during the review.
+[AWS CloudTrail event history](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html) ·
+[ChatGPT Business sharing and privacy](https://help.openai.com/en/articles/8798634-managing-data-sharing-and-privacy-in-chatgpt-business)
+
 ### Production pilot source verification
 
 On December 20, 2026 ET, a temporary pre-release verifier confirmed TLS and
@@ -1789,15 +1811,17 @@ onboarding follows the separate [activation checks](#customer-pilot-activation-c
   range were verified. Both isolated restore paths and cleanup passed.
   [Production backup results](#december-30-production-backup-verification) ·
   [Isolated restore results](#december-29-harbor-and-cedar-isolated-recovery-rehearsal)
-- [ ] **Historical exposure follow-up.** Have the security owner record the
-  incident assessment and sign-off. Account for access to the affected journal
-  and any retained exports or copies, and record evidence-retention decisions.
-  The key rotation and session invalidation are complete.
-- [ ] **Compass transcript review.** Have the security owner assess access
-  and retention for the December 29 signup test's initial Compass snapshot,
-  which displayed unrelated password hashes in the tool transcript. The
-  saved verification evidence contains deployment metadata and scoped
-  test results.
+- [ ] **Historical exposure follow-up.** Calvin Eric owns the review and
+  approved retention. Key rotation and session invalidation are complete.
+  Verify host journal access, retention, and any exports through a named
+  read-only session. Record hold status and the disposition of the
+  unencrypted legacy root volume.
+  [Verified findings and retention](#production-security-incident-follow-up)
+- [ ] **Compass transcript review.** The local transcript and its current
+  reader permissions are verified. The connected Business profile shows no
+  current shared links. Historical viewers and independently retained
+  copies are still unverified. Complete that review before sign-off.
+  [Verified findings and retention](#production-security-incident-follow-up)
 - [ ] **Production SMTP rotation and cutover approval.** Confirm the monitored
   Reply-To address, internal smoke mailbox, cutover window, deployment
   operator, rollback owner, and Microsoft mailbox administrator. Approve

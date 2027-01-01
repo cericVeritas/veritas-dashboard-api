@@ -1,6 +1,6 @@
 # Fiducia360 production pilot proposal
 
-**Production can go live with zero users onboarded once the technical release gates are met. Customer onboarding has its own approvals.**
+**The [production accountless pilot](#production-accountless-pilot-launch) is live at pilot.fiducia360.io. Customer onboarding has its own approvals.**
 
 The isolated synthetic pilot passed the Chrome checks on December 19, 2026 ET.
 Calvin confirmed that the two existing production accounts are test records
@@ -735,7 +735,7 @@ recovery. Calvin is the release owner and rollback operator. He approved
 reuse of the controlled inbox from the prior portal v2 smoke test.
 
 The read-only preflight began at 20:00:09 UTC and passed. Production
-remained unchanged and go-live remains on hold.
+remained unchanged during that preflight.
 
 | Check | Verified result |
 | --- | --- |
@@ -744,9 +744,9 @@ remained unchanged and go-live remains on hold.
 | Rollback target | Production portal v1 was active and had permission for the exact API Gateway route. Its Lambda checksum matched the versioned S3 archive, `5+TWv54Lzanbg2PAwdOBC+8rpin4zT0HcVOGUFWckyk=`. A switch to v1 would pause signup and email-link redemption. No production rollback was performed. |
 | Mail and legacy health | SES production sending, the verified sender, and the controlled inbox receipt rule were enabled. The previous verification email receipt was present. The legacy API target stayed healthy and Amplify `dev` remained on job `5`. No signup was created and no email was sent. |
 
-Calvin's go-live decision is pending the release gates below. The verified
-v2 route is already in place. Evidence is recorded in
-`zero-user-preflight-20261229.json`.
+Evidence is recorded in `zero-user-preflight-20261229.json`. The later
+[accountless launch](#production-accountless-pilot-launch) used the same
+verified v2 route.
 
 [Production routing stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-contract-runtime%2Fa0f67e20-0337-11f2-ad19-0affcf19a597) · [Preflight checklist](README.md#december-29-zero-user-production-preflight)
 
@@ -894,18 +894,37 @@ owns the document key and recovery decisions.
 
 [Readiness checks](README.md#december-30-production-backup-verification)
 
+#### Production accountless pilot launch
+
+Calvin Eric approved the accountless launch on December 31, 2026.
+It went live at 23:49 UTC on the existing
+[pilot.fiducia360.io](https://pilot.fiducia360.io) route to the reviewed
+portal v2. The launch preflight verified the public browser asset,
+resolver v1, signup writer v1, empty account maps, disabled rate writes
+and claims intake, signed-out contract authorization, the qualified v1
+fallback, and healthy legacy API targets.
+
+Public signup, email verification, and Contract Portal access for verified
+accountless users are in scope. Customer onboarding, staff provisioning,
+team functions, account-scoped workspace access, rate writes, and claims
+intake and delivery remain disabled. Calvin approved deferring production
+restore and decryption verification, security sign-off, and legacy SMTP
+credential revocation for the accountless pilot only. The items remain
+open for the broader release. The launch used the existing deployment,
+with no production routing, configuration, or data changes.
+[Readiness checklist and verification](README.md#production-accountless-pilot-go-live)
+
 #### Pending production resource confirmations
 
 - [ ] Verify scoped workspace permissions, staff provisioning, invitations
   and team role changes, account switching, and isolation on the final
-  hosted candidate with two approved synthetic accounts. If Calvin explicitly
-  excludes account-scoped workspace and team functions from zero-user
-  go-live, record that decision and leave this gate open for customer activation.
+  hosted candidate with two approved synthetic accounts. Account-scoped
+  workspace and team functions are outside the accountless launch.
+  This gate remains open for customer activation.
   [Hosted membership and IAM findings](#december-29-hosted-membership-workspace-and-recovery-review)
-- [ ] Close the technical release gates and obtain Calvin's separate
-  go-live decision. Recheck the production route and safeguards when the
-  release decision is made.
-  [Approved window and passed preflight](#december-29-zero-user-production-preflight) ·
+- [x] Record Calvin's accountless go-live decision and verify the production
+  route and safeguards. The recorded deferrals apply only to this pilot.
+  [Accountless launch](#production-accountless-pilot-launch) ·
   [Customer activation checks](README.md#customer-pilot-activation-checks)
 - [ ] Resolve the primary DynamoDB snapshot key discrepancy or record
   approval to use the verified copies as the recovery path. Confirm scoped

@@ -61,8 +61,11 @@ of the original daily backup schedules. Scoped recovery access and the
 primary DynamoDB snapshot key discrepancy remain open.
 The [latest isolated Chrome rehearsal](#isolated-pre-release-role-and-invitation-rehearsal)
 verified visitor signup, staff provisioning, emailed invitations, and
-Harbor and Cedar workspace access on the redesign commits. Access follows
-the user's roles and active account grants. Customer and partner routing
+Harbor and Cedar workspace access on the redesign commits. The
+[private production candidate](#private-production-role-based-access-candidate) now has four verified Lambda
+versions, private DocumentDB TLS access, and scoped permissions. The
+public pilot still uses portal v2. Access follows the user's roles and
+active account grants. Customer and partner routing
 confirmations are tracked in the [onboarding plan](#first-customer-pilot-onboarding-plan).
 [Release gates](README.md#release-blockers)
 [Approved workspace storage](#approved-production-workspace-storage) ·
@@ -947,17 +950,52 @@ These checks used synthetic accounts and pre-release storage and mail.
 Production routing was verified on portal v2 after the rehearsal.
 [Chrome evidence and verification scope](README.md#isolated-pre-release-role-and-invitation-rehearsal)
 
+#### Private production role-based access candidate
+
+CloudFormation executed `production-role-access-review-7f383815` on
+`fiducia360-production-pilot-documentdb-functions` in `us-east-1`.
+The stack reached `UPDATE_COMPLETE`. All four qualified Lambda versions
+are active and match the approved package checksum.
+[CloudFormation change set](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3Astack%2Ffiducia360-production-pilot-documentdb-functions%2F483bb720-027c-11f2-a34d-0ee21cd397ed&changeSetId=arn%3Aaws%3Acloudformation%3Aus-east-1%3A788082721267%3AchangeSet%2Fproduction-role-access-review-7f383815%2F8d1bfd5d-46f9-4567-a32d-c5a517c5632f)
+
+| Binding | Published Lambda version |
+| --- | --- |
+| Membership resolver | `fiducia360-prod-pilot-membership-resolver:3` |
+| Account invitation and role writer | `fiducia360-prod-pilot-membership-writer:2` |
+| Staff account provisioner | `fiducia360-prod-pilot-account-provisioner:1` |
+| Private review portal | `fiducia360-production-pilot-documentdb-functions-role-review:1` |
+
+Read-only probes exercised DocumentDB operations over private TLS for the
+resolver, writer, and provisioner. Each worker uses its own secret through
+the approved private endpoint. The IAM-invoked portal has a separate signing
+key and invokes those exact worker versions and the existing visitor signup
+writer v1. Its deployed policy scopes DynamoDB to the two Harbor and Cedar
+test partitions, S3 to their document prefixes, KMS use to that bucket
+through S3, and SES to the verified sender and four controlled inboxes.
+Probes confirmed denial for an unauthorized writer operation, an unauthorized
+provisioner identity, and unauthenticated workspace access.
+
+The public pilot still routes to `fiducia360-production-contract-runtime-web:2`
+with its original checksum. Signup and Contract Portal returned HTTP `200`.
+The signed-out contracts API returned `401`.
+[Public pilot](https://pilot.fiducia360.io) ·
+[Verification details](README.md#private-production-role-based-access-candidate)
+
 #### Pending production resource confirmations
 
-- [ ] Verify the production-configured candidate with the qualified
-  resolver, account writer and staff provisioner, the approved staff and
-  account slots, scoped DynamoDB and S3 permissions, and the production SES
-  sender. The isolated Chrome evidence covers provisioning, invitation
-  redemption, and group permissions. Verify invitation lifecycle, team role
-  changes, role changes when switching accounts, and API denials across
-  the final customer data paths before rollout.
-  [Pre-release Chrome results](#isolated-pre-release-role-and-invitation-rehearsal) ·
-  [Hosted membership and IAM findings](#december-29-hosted-membership-workspace-and-recovery-review)
+- [ ] Approve a synthetic write and cleanup window and name the cleanup
+  operator. Confirm fixture keys are clear before testing staff provisioning,
+  SES delivery and redemption, admin writes, analyst denials, account
+  switching, and group and document isolation. Remove the exact test records
+  and verify zero remain after approved cleanup.
+  [Private candidate verification](#private-production-role-based-access-candidate) ·
+  [Pre-release Chrome results](#isolated-pre-release-role-and-invitation-rehearsal)
+- [ ] Review a separate public cutover after confirming Calvin's production
+  staff user ID, customer account IDs, client mappings, and mailboxes.
+  Pin the final runtime versions and verify invitation and session
+  lifecycle, role changes, and authorization across the final customer
+  data paths. Preserve the existing portal v2 rollback target.
+  [Customer activation checks](README.md#customer-pilot-activation-checks)
 - [x] Record Calvin's accountless go-live decision and verify the production
   route and safeguards. The recorded deferrals apply only to this pilot.
   [Accountless launch](#production-accountless-pilot-launch) ·

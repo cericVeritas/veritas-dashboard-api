@@ -363,6 +363,9 @@ original daily schedules. The [release blockers](#release-blockers) include
 scoped recovery access, the primary DynamoDB snapshot key discrepancy,
 production pricing and claims checks, security sign-off, legacy SMTP cutover
 and credential revocation, and full-release deployment and rollback.
+The [latest isolated Chrome rehearsal](#isolated-pre-release-role-and-invitation-rehearsal)
+passed visitor signup, staff provisioning, emailed invitation redemption,
+and account-scoped Employer Groups permissions on the redesign commits.
 Customer identities, mailboxes, and partner routing are tracked in the
 [customer pilot activation checks](#customer-pilot-activation-checks).
 [Approved onboarding decisions](#approved-production-onboarding-decisions) ·
@@ -1784,8 +1787,9 @@ accountless pilot at [pilot.fiducia360.io](https://pilot.fiducia360.io) and
 owns the release and rollback decisions. The launch used the existing
 same-origin route to portal v2. Self-service signup and email verification
 are available. A verified user without a customer account can open
-Contract Portal. Customer activation, account-scoped workspace and team
-features, rate writes, and claims intake and delivery remain disabled.
+Contract Portal. This section records the v2 launch configuration. The
+[redesign authorization rules](#customer-workflow-authorization) govern
+how visitors and account members use the revised candidate.
 
 - [x] The public portal, signup, verify-email, and Contract Portal pages
   returned HTTPS `200`. The signed-out contracts API returned JSON `401`.
@@ -1830,6 +1834,39 @@ bind `PRODUCTION_ACCOUNT_PROVISIONER_ARN` to the reviewed version of
 approved staff identity and slot configuration to the participating
 functions. Keep the visitor signup writer binding separate.
 
+### Isolated pre-release role and invitation rehearsal
+
+Deployed branch `fiducia360-redesign` to the isolated
+`fiducia360-pre-release-role-access-270101` stack. Chrome exercised the
+same-origin site with synthetic identities, a controlled SES inbox, and
+isolated DocumentDB and DynamoDB. The served frontend revision matched
+the pinned commit. The production pilot route still pointed to portal v2
+after the rehearsal. [Pre-release portal](https://5p41qhogyd.execute-api.us-east-1.amazonaws.com/login) ·
+[Frontend commit](https://github.com/cericVeritas/veritas-dashboard/commit/e1504a391a1dfb8b99a4d6df19af99a89ab7aa29) ·
+[API commit](https://github.com/cericVeritas/veritas-dashboard-api/commit/f647ec5f208bd5332e8ee6d90cc66a7bf377b0fd)
+
+| Check | Verified result |
+| --- | --- |
+| Visitor signup | Public registration prompted for email verification. The visitor redeemed the delivered link, set a password, and signed in without an account. Contract Portal was the only available workflow and showed the membership requirement for negotiated rates and history. A direct link to Employer Groups was denied. |
+| Staff provisioning and first admins | The designated staff fixture created Harbor and Cedar and sent each first admin an invitation. Both SES emails arrived in the private pre-release inbox. Both admins redeemed their links and signed in to their respective accounts. |
+| Administrator permissions and isolation | Harbor and Cedar each created an employer group. Cedar's admin saw only Cedar's group, and Harbor's analyst saw only Harbor's group. DynamoDB confirmed `Harbor Isolation Group` with 12 covered lives and `Cedar Isolation Group` with 7 in their respective account partitions. |
+| Analyst invitation and read-only access | Harbor's admin sent an invitation from Team Members. The analyst redeemed the delivered link and signed in to Harbor. The account selector listed Harbor alone. The analyst could open Harbor's group and had no create, edit, or Team Members controls. A direct link to Customer Onboarding was denied. |
+
+A temporary synthetic staff password appeared in browser tool output.
+The local copy was removed, the credential was rotated in isolated
+pre-release, and the old password failed authentication. The replacement
+authenticated successfully. The synthetic workspaces remain in isolated
+pre-release.
+
+The rehearsal covered authentication, invitation delivery and redemption,
+and browser permissions for Employer Groups. The final
+production-configured checks still cover the qualified runtime bindings,
+the invitation and session lifecycle, different grants across accounts
+for the same user, and API authorization across claims, files, contracts,
+and other account data.
+[Pilot proposal](production-pilot-proposal.md#isolated-pre-release-role-and-invitation-rehearsal) ·
+[Remaining gates](#release-blockers)
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release
@@ -1843,18 +1880,19 @@ follows the separate [activation checks](#customer-pilot-activation-checks).
   empty maps, disabled rate writes and intake, and v1 fallback passed
   the launch preflight.
   [Launch decision and results](#production-accountless-pilot-go-live)
-- [ ] **Final hosted membership and workspace permissions.** The live
-  release lacks DynamoDB and S3 workspace permissions and the staff
-  provisioner binding. Verify a candidate with scoped workspace permissions
-  using two approved synthetic accounts. Cover staff provisioning and
-  restrictions, administrator and analyst signup, invitation expiry and
-  redemption, session revocation and restoration, account switching, and
-  role-scoped access to claims, files, groups, contracts, settings, and
-  Analytics. The accountless launch excludes account-scoped workspace
-  and team functions. This gate remains open for customer activation.
+- [ ] **Final hosted membership and workspace permissions.** The isolated
+  redesign passed Chrome checks for accountless signup, staff provisioning,
+  admin and analyst invitation redemption, and group isolation. Verify the
+  final production-configured candidate with the qualified resolver, writer
+  and provisioner, the production staff identity and slots, scoped DynamoDB
+  and S3 permissions, and the production SES sender. Use synthetic identities
+  to verify invitation expiry and reuse rejection, session revocation and
+  restoration, account switching with different grants, and allowed and
+  denied API operations for groups, team records, claims, files, contracts,
+  settings, and Analytics.
+  [Latest Chrome evidence](#isolated-pre-release-role-and-invitation-rehearsal) ·
   [Live permission findings](#december-29-hosted-membership-workspace-and-recovery-review) ·
-  [Earlier hosted isolation](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup) ·
-  [Pre-release staff provisioning in Chrome](#harbor-and-cedar-staff-provisioning-in-chrome)
+  [Earlier hosted isolation](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 - [ ] **Production workspace recovery verification.** Confirm scoped restore
   access, document-key grants, and decryption authority. Resolve the primary
   DynamoDB snapshot key discrepancy or record approval of the copy-based
@@ -1949,9 +1987,9 @@ follows the separate [activation checks](#customer-pilot-activation-checks).
 
 ### Customer pilot activation checks
 
-Complete these checks before activating the corresponding customer. Keep
-new customer invitations and customer-specific intake and delivery disabled
-until their checks pass.
+Complete these checks before creating a live customer account, inviting
+named users, or connecting that customer's claims routes. The user's
+roles and active account grants determine access to customer workflows.
 
 - [ ] **Customer accounts and staff.** Confirm the two TPAs and business
   owners, named administrator and analyst for each account, their work
@@ -1960,9 +1998,11 @@ until their checks pass.
   [Customer approval table](production-pilot-proposal.md#production-account-configuration-for-approval)
 - [ ] **Invitation delivery.** The production sender, DNS, and SES
   production sending access in `us-east-1` are verified. The pilot's
-  self-service email reached its controlled inbox. Verify account invitation
-  receipt and single-use redemption for the approved administrator and
-  analyst mailboxes before enabling routine customer invitations.
+  self-service email reached its controlled inbox. The isolated redesign
+  delivered and redeemed both first-admin invitations and Harbor's analyst
+  invitation. Verify the production sender and signup origin with controlled
+  inboxes, then confirm the named administrator and analyst mailboxes.
+  [Latest Chrome evidence](#isolated-pre-release-role-and-invitation-rehearsal) ·
   [SES evidence](#production-ses-identity-and-sending-access) ·
   [Mailbox approvals](production-pilot-proposal.md#user-memberships-and-page-roles)
 - [ ] **Customer claims routing.** Confirm the authoritative production
@@ -1970,8 +2010,7 @@ until their checks pass.
   configured folder access, and `expect999` setting. Bind each new account
   ID to its approved client ID (`f360-pilot-a` or `f360-pilot-b`). Confirm
   customer-specific input formats and audit settings as applicable. Run
-  synthetic 837s through each mapped route before enabling customer intake
-  and outbound delivery.
+  synthetic 837s through each mapped route before routing live claims.
   [Approved claims routing](production-pilot-proposal.md#approved-pilot-claims-routing) ·
   [Pilot SFTP results](#pre-release-pilot-sftp-verification)
 - [ ] **Decommissioning activation is deferred.** The last staging review
@@ -2679,8 +2718,9 @@ deployment review. [Verified production portal v2](#portal-v2-accountless-go-liv
   thresholds. [Completed zero-user portal rehearsal](#isolated-pre-release-zero-user-deployment-and-rollback)
 - [x] Recheck the existing portal v2 route at `pilot.fiducia360.io` and
   verify the launch safeguards before declaring the accountless pilot live.
-  Customer workflows stay disabled until the applicable
-  [activation checks](#customer-pilot-activation-checks) pass.
+  The revised candidate uses [role and account authorization](#customer-workflow-authorization)
+  for customer workflows. Track customer setup in the
+  [activation checks](#customer-pilot-activation-checks).
   [Launch verification](#production-accountless-pilot-go-live)
 
 ### Verification

@@ -59,10 +59,12 @@ confirmed the first scheduled DynamoDB copy with the approved key and
 90-day retention, the first S3 continuous restore range, and restoration
 of the original daily backup schedules. Scoped recovery access and the
 primary DynamoDB snapshot key discrepancy remain open.
-[Go-live gates](README.md#release-blockers)
-Customer invitations and customer-specific intake and delivery stay disabled until
-the corresponding [activation approvals](#first-customer-pilot-onboarding-plan)
-are complete.
+The [latest isolated Chrome rehearsal](#isolated-pre-release-role-and-invitation-rehearsal)
+verified visitor signup, staff provisioning, emailed invitations, and
+Harbor and Cedar workspace access on the redesign commits. Access follows
+the user's roles and active account grants. Customer and partner routing
+confirmations are tracked in the [onboarding plan](#first-customer-pilot-onboarding-plan).
+[Release gates](README.md#release-blockers)
 [Approved workspace storage](#approved-production-workspace-storage) ·
 [Approved membership secret layout](#approved-production-membership-secret-layout) ·
 [Production resource verification](#production-workspace-resource-verification) ·
@@ -139,9 +141,9 @@ identities, and account switching and staff onboarding used the isolated
 workspace. Subsequent private
 DocumentDB and [hosted Chrome reviews](#hosted-harbor-a-and-cedar-b-chrome-isolation-and-cleanup)
 verified the approved grants, account-scoped workspace bindings, and
-synthetic permissions. Rerun the release checks on the final artifact. Obtain
-the customer activation approvals before enabling customer intake, outbound
-delivery, or invitations. [Customer activation checks](README.md#customer-pilot-activation-checks)
+synthetic permissions. Rerun the release checks on the final artifact.
+Confirm each customer's recipients and claims destinations before sending
+live invitations or routing live claims. [Customer activation checks](README.md#customer-pilot-activation-checks)
 [Middleware membership and workspace selection](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/handler.cjs#L35) ·
 [Fixture resolver](https://github.com/cericVeritas/veritas-dashboard-api/blob/32f6f23a912836958db9a5b517858a3963daa939/staging/mongoAccountMembership.cjs#L5)
 
@@ -167,11 +169,12 @@ claim submissions. Production go-live can precede these steps.
 | Staff provisioner | Calvin Eric will create the two approved pilot accounts and invite their first administrators. Each TPA administrator can then invite and manage analysts in their own account. |
 | Page roles | Use the tested TPA administrator and read-only analyst grants below without exceptions. |
 
-Production runtime provisioning and security verification remain release
-gates. Rehearse staff account creation and first-admin invitation issuance
-with synthetic identities. Confirm Calvin's production staff user ID before
-enabling customer provisioning. Account creation uses the staff provisioner's
-separate permissions on `veritas.accounts`.
+Staff account creation and first-admin invitation issuance passed in
+[isolated pre-release](#isolated-pre-release-role-and-invitation-rehearsal).
+Production runtime and security verification remain open. Confirm Calvin's
+production staff user ID and verify it against the qualified provisioner and
+approved slots. Account creation uses the staff provisioner's separate
+permissions on `veritas.accounts`.
 
 ### User memberships and page roles
 
@@ -188,11 +191,10 @@ admin rights follow the active account.
 | Customer pilot B | TPA administrator | Pending confirmation | If applicable |
 | Customer pilot B | Read-only analyst | Pending confirmation | If applicable |
 
-SES production sending is enabled in `us-east-1`. Before enabling customer
-invitations, confirm the production sender configuration and HTTPS signup
-origin. Verify receipt and redemption from the approved sender on the
-hosted candidate. Keep customer invitations disabled until the mailbox
-and delivery checks are complete.
+SES production sending is enabled in `us-east-1`. Confirm the production
+sender configuration, HTTPS signup origin, and approved customer mailboxes.
+Verify receipt and redemption with controlled test inboxes on the final
+production-configured candidate before inviting the named customers.
 [SES verification](README.md#production-ses-identity-and-sending-access) ·
 [Pre-release inbox evidence](README.md#customer-onboarding-real-inbox-evidence)
 
@@ -204,9 +206,9 @@ and delivery checks are complete.
 The analyst can view submissions, group records, and contracts and download
 authorized files. Account, team, claim upload, group-link, and rate writes
 require the active account's administrator authority and the applicable page
-grant. Confirm which administrator writes to enable after the initial read
-verification. The production resolver and switcher must read the approved
-production grants for the selected account.
+grant. Verify the allowed writes and reader denials against the final
+production-configured API. The production resolver and switcher must read
+the approved production grants for the selected account.
 
 ### Employer groups and claims-engine clients
 
@@ -904,10 +906,10 @@ resolver v1, signup writer v1, empty account maps, disabled rate writes
 and claims intake, signed-out contract authorization, the qualified v1
 fallback, and healthy legacy API targets.
 
-Public signup, email verification, and Contract Portal access for verified
-accountless users are in scope. Customer onboarding, staff provisioning,
-team functions, account-scoped workspace access, rate writes, and claims
-intake and delivery remain disabled. Calvin approved deferring production
+The deployed v2 baseline serves public signup, email verification, and
+Contract Portal for verified accountless users. The release configuration
+at launch had empty customer account maps and lacked the revised
+provisioning and workspace bindings. Calvin approved deferring production
 restore and decryption verification, security sign-off, and legacy SMTP
 credential revocation for the accountless pilot only. The items remain
 open for the broader release. The launch used the existing deployment,
@@ -925,13 +927,36 @@ operator can perform the writes their roles permit. Staff provisioning
 uses its own approved identity and account slots.
 [Authorization and deployment checks](README.md#customer-workflow-authorization)
 
+#### Isolated pre-release role and invitation rehearsal
+
+The same-origin rehearsal deployed frontend `e1504a3` and API `f647ec5`
+to `fiducia360-pre-release-role-access-270101`. In Chrome, a visitor
+redeemed a verification email, signed in without an account, and could
+open Contract Portal only. The Employer Groups direct link was denied.
+
+The designated staff fixture created Harbor and Cedar and issued both
+first-admin invitations. SES delivered both emails to the controlled
+pre-release inbox. Each admin redeemed their link, signed in to the
+inviting account, and created an employer group. DynamoDB confirmed
+one group in each separate account partition. Harbor's analyst redeemed
+the email sent from Team Members, could view Harbor's group, and had
+only Harbor in the account selector. Editing and team administration
+controls were absent, and the staff onboarding direct link was denied.
+
+These checks used synthetic accounts and pre-release storage and mail.
+Production routing was verified on portal v2 after the rehearsal.
+[Chrome evidence and verification scope](README.md#isolated-pre-release-role-and-invitation-rehearsal)
+
 #### Pending production resource confirmations
 
-- [ ] Verify scoped workspace permissions, staff provisioning, invitations
-  and team role changes, account switching, and isolation on the final
-  hosted candidate with two approved synthetic accounts. Account-scoped
-  workspace and team functions are outside the accountless launch.
-  This gate remains open for customer activation.
+- [ ] Verify the production-configured candidate with the qualified
+  resolver, account writer and staff provisioner, the approved staff and
+  account slots, scoped DynamoDB and S3 permissions, and the production SES
+  sender. The isolated Chrome evidence covers provisioning, invitation
+  redemption, and group permissions. Verify invitation lifecycle, team role
+  changes, role changes when switching accounts, and API denials across
+  the final customer data paths before rollout.
+  [Pre-release Chrome results](#isolated-pre-release-role-and-invitation-rehearsal) ·
   [Hosted membership and IAM findings](#december-29-hosted-membership-workspace-and-recovery-review)
 - [x] Record Calvin's accountless go-live decision and verify the production
   route and safeguards. The recorded deferrals apply only to this pilot.
@@ -1211,9 +1236,9 @@ to resolve account authority from the selected grant. Keep legacy
    distinct customer partitions and their configured destinations. The
    middleware resolves the client from the active account's server-side
    mapping. Use that ownership check for submission intake, claim and
-   file reads, contracts, Analytics, and employer group links. Keep each
-   account's live intake and outbound delivery disabled until its smoke
-   checks and release approvals are complete.
+   file reads, contracts, Analytics, and employer group links. Complete
+   each account's smoke checks and routing approvals before using its
+   production connection for live claims.
 3. **Bootstrap the first administrator.** Calvin Eric issues
    a single-use, expiring signup link for the named administrator of each
    account. Both administrator and analyst invitations passed in isolated
@@ -1244,11 +1269,10 @@ to resolve account authority from the selected grant. Keep legacy
    Check cross-account requests for claims, files, contracts, employer
    groups, and team records. Verify that a user with no account can open
    Contract Portal and receives no account data. Record results per account
-   before enabling approved customer intake, delivery, and rate writes.
+   before routing live customer claims or making live rate changes.
 
-If a pilot needs to be paused after activation, disable its intake and
-delivery, revoke unused invitations, and suspend the affected grants.
-Keep the account's records and audit history for reconciliation. Use the
-[rollback checklist](README.md#rollback) for changes to hosting or API
-routing. Customer approvals are tracked in the
-[activation checks](README.md#customer-pilot-activation-checks).
+Handle changes to a user's access through their account grants and
+outstanding invitations. Keep the account's records and audit history
+for reconciliation. Use the [rollback checklist](README.md#rollback)
+for changes to hosting or API routing. Customer approvals are tracked in
+the [activation checks](README.md#customer-pilot-activation-checks).

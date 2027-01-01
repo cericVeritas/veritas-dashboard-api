@@ -1805,6 +1805,31 @@ configuration, or data. This preflight used read-only checks and the
 prior [controlled signup and redemption evidence](#portal-v2-accountless-go-live-smoke-test).
 [Pilot proposal](production-pilot-proposal.md#production-accountless-pilot-launch)
 
+### Customer workflow authorization
+
+Visitor signup verifies the user's email and grants Contract Portal access
+without an account membership. Redeeming a valid invitation verifies the
+invited address and assigns the user's membership and page roles in the
+inviting account. Account members use their active account grants to open
+customer workflows. Customer writes require the corresponding page role
+and an operator grant in that account. Customer provisioning requires a
+designated Fiducia360 staff identity.
+
+The redesign candidate derives customer access from those grants. The
+production portal and membership resolver use the approved account map.
+Invitation and team changes use the qualified DocumentDB account writer
+and the approved SES sender. Staff provisioning uses the separate
+qualified provisioner with the approved staff identity and slots. Test
+those bindings and the customer data paths before deploying the revised
+candidate. The December 31 launch record describes the deployed v2 baseline.
+
+Bind `PRODUCTION_ACCOUNT_MEMBERSHIP_WRITER_ARN` to the reviewed version
+of `productionPilotDocumentDb.accountWriter`. For staff provisioning,
+bind `PRODUCTION_ACCOUNT_PROVISIONER_ARN` to the reviewed version of
+`productionPilotDocumentDb.accountProvisioner` and supply the same
+approved staff identity and slot configuration to the participating
+functions. Keep the visitor signup writer binding separate.
+
 ### Release blockers
 
 Use synthetic identities, claims, inboxes, and destinations for release

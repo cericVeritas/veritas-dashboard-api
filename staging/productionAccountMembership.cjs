@@ -24,6 +24,25 @@ const acceptsProductionIdentity = email =>
   typeof email === 'string' && email.length <= 254 && email === email.toLowerCase() &&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
+function productionEnrollment(environment, accountClients) {
+  const slots = new Map();
+  const staffId = environment.PRODUCTION_ACCOUNT_PROVISIONER_STAFF_ID;
+  const configuredSlots = environment.PRODUCTION_ACCOUNT_PROVISIONING_SLOTS;
+  if (!staffId && !configuredSlots) return { slots, staffId: null };
+  const entries = JSON.parse(configuredSlots ?? 'null');
+  if (!/^[a-f0-9]{24}$/.test(staffId ?? '') || !Array.isArray(entries) || !entries.length) {
+    throw new Error('Production onboarding requires an approved staff identity and customer slots.');
+  }
+  for (const { accountId, clientId, email } of entries) {
+    if (!accountClients.has(accountId) || accountClients.get(accountId) !== clientId ||
+        slots.has(accountId) || !acceptsProductionIdentity(email)) {
+      throw new Error('Invalid production onboarding slot.');
+    }
+    slots.set(accountId, { accountId, clientId, email });
+  }
+  return { slots, staffId };
+}
+
 function createProductionResolver({ accountClients, loadConnection, connect }) {
   return createHandler(mongoAccountMembershipDirectory({
     accountClients,
@@ -93,4 +112,5 @@ exports.handler = async event => {
 };
 exports.productionClientMap = productionClientMap;
 exports.acceptsProductionIdentity = acceptsProductionIdentity;
+exports.productionEnrollment = productionEnrollment;
 exports.createProductionResolver = createProductionResolver;

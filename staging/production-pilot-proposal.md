@@ -914,6 +914,17 @@ open for the broader release. The launch used the existing deployment,
 with no production routing, configuration, or data changes.
 [Readiness checklist and verification](README.md#production-accountless-pilot-go-live)
 
+#### Customer workflow access
+
+Visitors who complete public email verification can open Contract Portal
+without a customer account. An invitation grants membership in the
+inviting account and the roles attached to that membership. The redesign
+uses the active account and its grants to authorize customer workflows.
+An account analyst has the page roles granted for that account and an
+operator can perform the writes their roles permit. Staff provisioning
+uses its own approved identity and account slots.
+[Authorization and deployment checks](README.md#customer-workflow-authorization)
+
 #### Pending production resource confirmations
 
 - [ ] Verify scoped workspace permissions, staff provisioning, invitations

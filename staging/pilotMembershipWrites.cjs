@@ -35,9 +35,10 @@ function invitationView(record, now) {
 }
 
 function pilotMembershipWrites({ loadConnection, accountClients, slots = new Map(), staffId,
-  connect = openMembershipConnection, now = Date.now }) {
+  acceptsIdentity = pilotDirectoryIdentity(slots),
+  canInviteAnalyst = (email, slot) => slot?.analystEmail ? email === slot.analystEmail : pilotAnalystEmails.includes(email),
+  enforceAccountClient = false, connect = openMembershipConnection, now = Date.now }) {
   let connection;
-  const acceptsIdentity = pilotDirectoryIdentity(slots);
   const database = () => {
     connection ??= loadConnection().then(connect).catch(error => { connection = undefined; throw error; });
     return connection;
@@ -52,7 +53,7 @@ function pilotMembershipWrites({ loadConnection, accountClients, slots = new Map
     const invites = db.collection(collectionName);
     const accountRecord = await db.collection('accounts').findOne({ _id: account, active: true },
       { projection: { name: 1, clientId: 1, createdBy: 1, firstAdminEmail: 1 }, maxTimeMS: 3000 });
-    if (!accountRecord) return forbidden();
+    if (!accountRecord || (enforceAccountClient && accountRecord.clientId !== accountClients.get(accountId))) return forbidden();
     const slot = slots.get(accountId);
     const firstAdmin = Boolean(slot && staffId && email === slot.email && accountRecord.clientId === slot.clientId &&
       accountRecord.firstAdminEmail === email && accountRecord.createdBy === staffId);
@@ -91,9 +92,8 @@ function pilotMembershipWrites({ loadConnection, accountClients, slots = new Map
       return changed.matchedCount ? okay({ updated: true }) : unavailable();
     }
 
-    const approvedAnalyst = slot?.analystEmail ? email === slot.analystEmail : pilotAnalystEmails.includes(email);
-    if (!staffInvite && !(action === 'accept' && firstAdmin) && !approvedAnalyst) {
-      return action === 'accept' ? invalid() : fail(400, 'Enter an approved synthetic analyst inbox.');
+    if (!staffInvite && !(action === 'accept' && firstAdmin) && !canInviteAnalyst(email, slot)) {
+      return action === 'accept' ? invalid() : fail(400, 'Enter an approved analyst email.');
     }
     const id = accountId + ':' + email;
 
@@ -183,7 +183,7 @@ function pilotMembershipWrites({ loadConnection, accountClients, slots = new Map
           if (!updated.matchedCount) return fail(409, 'This user already belongs to the account.');
         } else {
           await users.insertOne({
-            email, username: display, firstname: display.split(/\s+/)[0], active: true, password: passwordHash,
+            email, username: display, firstname: display.split(/\s+/)[0], active: true, isVerified: true, password: passwordHash,
             roles: [], defaultAccountId: account, accountId: [account], accountGrants: [grant],
           }, { session });
         }

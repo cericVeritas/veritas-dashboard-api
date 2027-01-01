@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const { pilotAccountProvisioner } = require('../pilotAccountProvisioner.cjs');
 const { pilotMembershipWrites, collectionName } = require('../pilotMembershipWrites.cjs');
 const { pilotDirectoryIdentity, pilotProvisioningSlots } = require('../pilotMongoMembership.cjs');
+const { acceptsProductionIdentity, productionClientMap, productionEnrollment } = require('../productionAccountMembership.cjs');
 const { FEATURE_ROLES } = require('../../services/featureRoles.cjs');
 
 const staffId = 'a'.repeat(24);
@@ -138,4 +139,54 @@ test('the membership writer redeems a first-admin invitation only for its reserv
   assert.equal(users[0].accountGrants[0].role, 'operator');
   assert.deepEqual(users[0].accountGrants[0].roles, Object.values(FEATURE_ROLES));
   assert.equal((await writer({ ...invite, action: 'sent', token, messageId: 'synthetic-test-message' })).body.invitation.status, 'Accepted');
+});
+
+test('production enrollment reserves a mapped customer slot and redeems only the emailed account and role', async () => {
+  const slot = { accountId: harbor.accountId, clientId: 'f360-pilot-a', email: 'first-admin@example.invalid' };
+  const accountClients = productionClientMap(JSON.stringify({ [slot.accountId]: slot.clientId }));
+  const environment = {
+    PRODUCTION_ACCOUNT_PROVISIONER_STAFF_ID: staffId,
+    PRODUCTION_ACCOUNT_PROVISIONING_SLOTS: JSON.stringify([slot]),
+  };
+  assert.throws(() => productionEnrollment(environment, new Map()), /Invalid production onboarding slot/);
+  const enrollment = productionEnrollment(environment, accountClients);
+  const accounts = accountStore();
+  const records = new Map(), users = [];
+  const collections = {
+    accounts,
+    users: { findOne: async () => null, insertOne: async row => users.push(row) },
+    [collectionName]: {
+      async findOne({ _id }) { return records.get(_id); },
+      async insertOne(row) { records.set(row._id, row); },
+      async replaceOne({ _id, version }, row) {
+        if (records.get(_id)?.version !== version) return { matchedCount: 0 };
+        records.set(_id, row);
+        return { matchedCount: 1 };
+      },
+    },
+  };
+  const connection = {
+    loadConnection: async () => ({}),
+    connect: async () => ({
+      db: { collection: name => collections[name] },
+      client: { startSession: () => ({ withTransaction: run => run(), endSession: async () => {} }) },
+    }),
+  };
+  const provision = pilotAccountProvisioner({ ...enrollment, ...connection });
+  const request = { action: 'create', actorId: staffId, clientId: slot.clientId, email: slot.email, name: 'Fixture A' };
+  assert.equal((await provision({ ...request, actorId: cedar.accountId })).statusCode, 403);
+  assert.equal((await provision(request)).statusCode, 201);
+  const write = pilotMembershipWrites({ ...enrollment, ...connection, accountClients, enforceAccountClient: true,
+    acceptsIdentity: acceptsProductionIdentity, canInviteAnalyst: acceptsProductionIdentity });
+  const invite = { action: 'reserve', role: 'operator', actorId: staffId, accountId: slot.accountId, email: slot.email };
+  assert.equal((await write({ ...invite, email: 'other@example.invalid' })).statusCode, 403);
+  const reserved = await write(invite);
+  const accept = { action: 'accept', accountId: slot.accountId, email: slot.email,
+    token: reserved.body.token, name: 'First Admin', password: 'isolated-invitation-test' };
+  assert.equal((await write({ ...accept, accountId: cedar.accountId })).statusCode, 403);
+  assert.equal((await write(accept)).statusCode, 200);
+  assert.equal((await write(accept)).statusCode, 400);
+  assert.equal(users[0].isVerified, true);
+  assert.equal(String(users[0].defaultAccountId), slot.accountId);
+  assert.equal(users[0].accountGrants[0].role, 'operator');
 });

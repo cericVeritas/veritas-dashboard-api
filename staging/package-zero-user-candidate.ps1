@@ -101,7 +101,11 @@ $packages = @(
         'expressSessions', 'membership', 'mongoAccountMembership', 'mongoMembership',
         'productionAccountMembership', 'stagingMongoMembership'
     ) @('featureRoles', 'verifyPassword') -PrivateTls
-    Write-Archive 'fiducia360-signup-writer' @('productionPilotDocumentDb', 'publicSignup') @('featureRoles') -PrivateTls
+    Write-Archive 'fiducia360-signup-writer' @(
+        'productionPilotDocumentDb', 'publicSignup', 'productionAccountMembership', 'membership',
+        'mongoAccountMembership', 'mongoMembership', 'stagingMongoMembership', 'expressSessions',
+        'pilotAccountProvisioner', 'pilotMembershipWrites', 'pilotMongoMembership'
+    ) @('featureRoles', 'verifyPassword') -PrivateTls
 )
 [ordered]@{
     frontendCommit = $frontendRevision

@@ -166,14 +166,25 @@ test('failed email keeps the profile inactive and a later retry can send a new l
 
 test('the portal exposes signup without a session and restricts the new session to Contract Portal', async t => {
   const writer = 'arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-writer:2';
+  const enrollmentWriter = 'arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-writer:3';
   const reader = 'arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-resolver:1';
+  const account = 'a'.repeat(24);
+  const foreignAccount = 'b'.repeat(24);
+  const adminId = 'c'.repeat(24);
+  const analystId = 'd'.repeat(24);
+  const adminEmail = 'admin@example.invalid';
+  const analystEmail = 'analyst@example.invalid';
+  const invitationToken = 'e'.repeat(64);
+  const accountRoles = ['contract-portal', 'audit-and-reprice', 'employer-group'];
   const secret = 'test-signing-secret';
   const settings = {
     FIDUCIA360_MEMBERSHIP_SOURCE: 'production-accounts', FIDUCIA360_SESSION_ENVIRONMENT: 'production',
-    PRODUCTION_ACCOUNT_RESOLVER_ARN: reader, PRODUCTION_ACCOUNT_CLIENTS: '{}',
+    PRODUCTION_ACCOUNT_RESOLVER_ARN: reader, PRODUCTION_ACCOUNT_CLIENTS: JSON.stringify({ [account]: 'f360-pilot-a' }),
+    PRODUCTION_ACCOUNT_MEMBERSHIP_WRITER_ARN: enrollmentWriter,
     PUBLIC_SIGNUP_WRITER_ARN: writer, PUBLIC_SIGNUP_PORTAL_ORIGIN: origin,
     PUBLIC_SIGNUP_EMAIL_FROM: 'invitations@example.invalid', SESSION_SIGNING_SECRET: secret,
     ACCOUNT_WORKSPACE_TABLE: 'signup-test-workspace', WORKSPACE_DOCUMENTS_BUCKET: 'signup-test-documents',
+    CLAIMS_BUCKET: 'signup-test-claims', TRANSACTION_TABLE: 'signup-test-transactions',
     CLAIMS_INTAKE_DISABLED: 'true', CONTRACT_WRITES_ENABLED: 'false',
   };
   const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
@@ -189,11 +200,34 @@ test('the portal exposes signup without a session and restricts the new session 
   const { LambdaClient } = require('@aws-sdk/client-lambda');
   const { SecretsManagerClient } = require('@aws-sdk/client-secrets-manager');
   const { SESv2Client } = require('@aws-sdk/client-sesv2');
+  let invitationAccepted = false;
   t.mock.method(LambdaClient.prototype, 'send', async command => {
     const { FunctionName, Payload } = command.input;
     const payload = JSON.parse(Buffer.from(Payload).toString('utf8'));
-    assert.ok([writer, reader].includes(FunctionName));
-    const result = await (FunctionName === writer ? invoke(payload) : resolver(payload));
+    assert.ok([writer, reader, enrollmentWriter].includes(FunctionName));
+    let result;
+    if (FunctionName === enrollmentWriter) {
+      assert.equal(payload.accountId, account);
+      assert.equal(payload.email, analystEmail);
+      if (payload.action === 'reserve') {
+        assert.equal(payload.actorId, adminId);
+        result = { statusCode: 200, body: { accountName: 'Fixture A', token: invitationToken, expiresAt: Date.now() + 60000 } };
+      } else if (payload.action === 'sent') {
+        result = { statusCode: 200, body: { invitation: { status: 'Pending' } } };
+      } else {
+        assert.equal(payload.action, 'accept');
+        assert.equal(payload.token, invitationToken);
+        invitationAccepted = true;
+        result = { statusCode: 200, body: { accepted: true } };
+      }
+    } else if (FunctionName === reader && (payload.identifier === adminEmail ||
+        (invitationAccepted && payload.identifier === analystEmail))) {
+      const isAdmin = payload.identifier === adminEmail;
+      result = { record: { id: isAdmin ? adminId : analystId, active: true, memberships: [{
+        active: true, organizationId: account, organizationName: 'Fixture A',
+        clientId: 'f360-pilot-a', role: isAdmin ? 'operator' : 'reader', roles: accountRoles,
+      }] } };
+    } else result = await (FunctionName === writer ? invoke(payload) : resolver(payload));
     return { Payload: Buffer.from(JSON.stringify(result)) };
   });
   const key = 'isolated-test-signing-key-only-never-deployed';
@@ -234,4 +268,31 @@ test('the portal exposes signup without a session and restricts the new session 
     assert.equal((await http(path, { method: 'GET', token })).status, 403);
   }
   assert.equal((await http('/api/contracts', { method: 'GET' })).status, 401);
+
+  const admin = await http('/api/login', { input: { email: adminEmail, password } });
+  assert.equal(admin.body.user.permissions.manageContracts, true);
+  assert.equal(admin.body.user.permissions.submitClaims, true);
+  assert.equal(admin.body.user.permissions.manageAccount, true);
+  const invitePath = '/api/accounts/' + account + '/invitations';
+  const invite = { email: analystEmail };
+  assert.equal((await http(invitePath, { input: invite, token })).status, 403);
+  assert.equal((await http('/api/accounts/' + foreignAccount + '/invitations', {
+    input: invite, token: admin.body.token,
+  })).status, 403);
+  assert.equal((await http(invitePath, { input: invite, token: admin.body.token })).status, 201);
+  assert.equal(messages[1].Destination.ToAddresses[0], analystEmail);
+  assert.equal(messages[1].Content.Simple.Subject.Data, 'Your Fiducia360 analyst invitation');
+  assert.equal((await http('/api/account-invitations/accept', {
+    input: { ...invite, accountId: account, token: invitationToken, password },
+  })).status, 200);
+  const analyst = await http('/api/login', { input: { email: analystEmail, password } });
+  assert.equal(analyst.body.user.organization._id, account);
+  assert.deepEqual(analyst.body.user.roles, accountRoles);
+  assert.equal(analyst.body.user.permissions.manageContracts, false);
+  assert.equal(analyst.body.user.permissions.submitClaims, false);
+  assert.equal((await http(invitePath, { input: invite, token: analyst.body.token })).status, 403);
+  assert.equal((await http('/api/contracts', { input: {}, token: analyst.body.token })).status, 403);
+  const uploads = '/api/claims-engine/organizations/' + account + '/submissions';
+  assert.equal((await http(uploads, { token: analyst.body.token })).status, 403);
+  assert.equal((await http(uploads, { token: admin.body.token })).status, 400);
 });

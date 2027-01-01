@@ -26,7 +26,6 @@ const pilotProvisionerArn = process.env.PILOT_MONGO_PROVISIONER_ARN;
 const stageResolverArn = process.env.STAGING_MONGO_RESOLVER_ARN;
 const productionAccounts = process.env.FIDUCIA360_MEMBERSHIP_SOURCE === 'production-accounts';
 const productionResolverArn = process.env.PRODUCTION_ACCOUNT_RESOLVER_ARN;
-const contractWritesEnabled = !productionAccounts || process.env.CONTRACT_WRITES_ENABLED === 'true';
 if (productionAccounts && (
   process.env.FIDUCIA360_SESSION_ENVIRONMENT !== 'production' ||
   !/^arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-resolver:[1-9][0-9]*$/.test(productionResolverArn ?? '') ||
@@ -39,6 +38,22 @@ if (productionAccounts && (
 const productionClients = productionAccounts
   ? require('./productionAccountMembership.cjs').productionClientMap(process.env.PRODUCTION_ACCOUNT_CLIENTS)
   : new Map();
+const productionEnrollment = productionAccounts
+  ? require('./productionAccountMembership.cjs').productionEnrollment(process.env, productionClients)
+  : null;
+const productionWriterArn = process.env.PRODUCTION_ACCOUNT_MEMBERSHIP_WRITER_ARN;
+const productionProvisionerArn = process.env.PRODUCTION_ACCOUNT_PROVISIONER_ARN;
+if (productionWriterArn && (!productionAccounts ||
+    !/^arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-membership-writer:[1-9][0-9]*$/.test(productionWriterArn))) {
+  throw new Error('Account invitations require the qualified production membership writer.');
+}
+if (productionProvisionerArn && (!productionEnrollment?.staffId ||
+    !/^arn:aws:lambda:us-east-1:788082721267:function:fiducia360-prod-pilot-account-provisioner:[1-9][0-9]*$/.test(productionProvisionerArn))) {
+  throw new Error('Customer provisioning requires the qualified production provisioner and approved staff and slots.');
+}
+if (productionEnrollment?.staffId && (!productionProvisionerArn || !productionWriterArn)) {
+  throw new Error('Customer provisioning requires the production provisioner and membership writer.');
+}
 if (pilotWriterArn && (!pilotResolverArn ||
     !/^arn:aws:lambda:us-east-1:[0-9]{12}:function:fiducia360-pre-release-account-membership-writer$/.test(pilotWriterArn))) {
   throw new Error('The pilot membership writer requires the isolated account resolver.');
@@ -86,6 +101,11 @@ const managedMembership = productionAccounts ? {
   owns: require('./productionAccountMembership.cjs').acceptsProductionIdentity,
   ownsAccount: accountId => productionClients.has(accountId),
   request: payload => invokeMembership(productionResolverArn, payload),
+  ...(productionWriterArn ? { write: payload => invokeMembership(productionWriterArn, payload) } : {}),
+  ...(productionProvisionerArn ? {
+    canProvision: id => id === productionEnrollment.staffId,
+    provision: payload => invokeMembership(productionProvisionerArn, payload),
+  } : {}),
   async listMembers(accountId) {
     if (!productionClients.has(accountId)) return [];
     return (await this.request({ action: 'team', accountId })).records;
@@ -145,18 +165,20 @@ const canOnboard = id => onboardingStaff.has(id) || managedMembership?.canProvis
 const workspace = process.env.FIDUCIA360_MEMBERSHIP_SOURCE !== 'mongodb' && process.env.ACCOUNT_WORKSPACE_TABLE
   ? require('./accountWorkspace.cjs').createAccountWorkspace({ directory,
     directoryTable: process.env.SESSION_DIRECTORY_TABLE, workspaceTable: process.env.ACCOUNT_WORKSPACE_TABLE,
-    sendInvitation: productionAccounts ? undefined : configuredInvitationSender(),
+    sendInvitation: configuredInvitationSender(),
     assets: workspaceAssets, managedMembership, onboardingClients, canOnboard }) : null;
 function configuredInvitationSender() {
-  if (!process.env.INVITATION_MAIL_FROM) return undefined;
+  const from = productionAccounts ? process.env.PUBLIC_SIGNUP_EMAIL_FROM : process.env.INVITATION_MAIL_FROM;
+  if (!from) return undefined;
   const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
   const { createAnalystInvitationEmail } = require('./analystInvitationEmail.cjs');
   const mail = new SESv2Client({ maxAttempts: 1 });
   const secretArn = process.env.INVITATION_MAIL_SECRET_ARN;
   const send = message => mail.send(new SendEmailCommand(message), { abortSignal: AbortSignal.timeout(5000) });
   return createAnalystInvitationEmail({
-    from: process.env.INVITATION_MAIL_FROM,
-    portalOrigin: process.env.INVITATION_PORTAL_ORIGIN,
+    from,
+    portalOrigin: productionAccounts ? process.env.PUBLIC_SIGNUP_PORTAL_ORIGIN : process.env.INVITATION_PORTAL_ORIGIN,
+    staging: !productionAccounts,
     send: secretArn ? async message => {
       const { readInvitationMailSecret } = require('../services/invitationMailSecret.cjs');
       const config = await readInvitationMailSecret(async () => {
@@ -172,7 +194,7 @@ function configuredInvitationSender() {
   });
 }
 const intake = claimsIntake(storage);
-const claimIntakeEnabled = process.env.CLAIMS_INTAKE_DISABLED !== 'true';
+const claimIntakeEnabled = productionAccounts || process.env.CLAIMS_INTAKE_DISABLED !== 'true';
 const contractTable = process.env.CONTRACT_TABLE;
 const contractHistoryTable = process.env.CONTRACT_HISTORY_TABLE;
 const contractRoleBindings = process.env.CONTRACT_PORTAL_ROLES;
@@ -223,7 +245,7 @@ function createSessions() {
       allowedClients: new Set(productionClients.values()),
       enableAccounts: true,
       claimIntakeEnabled,
-      contractWritesEnabled,
+      canOnboard,
       session: { issuer: 'fiducia360-production', audience: 'fiducia360-production-api' },
       async getUser(identifier, subjectId) {
         return (await managedMembership.request({ action: 'lookup', identifier, subjectId })).record;
@@ -445,9 +467,11 @@ exports.handler = async (event, context) => {
     if (match) {
       if (!hasFeature(FEATURE_ROLES.auditAndReprice)) return forbidden();
       const syntheticUpload = method === 'POST' && syntheticUploadClients.has(subject.clientId);
-      if (method === 'POST' && !claimIntakeEnabled && !syntheticUpload) return forbidden();
-      if (method === 'POST' && !subject.canWrite) {
+      if (method === 'POST' && !subject.user.permissions.submitClaims) {
         return send(403, { error: 'Your organization membership does not allow claim submissions.' });
+      }
+      if (productionAccounts && (!process.env.CLAIMS_BUCKET || !process.env.TRANSACTION_TABLE)) {
+        return send(503, { error: 'Claims submissions are unavailable.' });
       }
       const handleIntake = syntheticUpload ? syntheticIntake : intake;
       const { statusCode, body } = await handleIntake(subject, match[1], method, match[2], match[3], event);

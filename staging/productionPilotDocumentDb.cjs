@@ -158,36 +158,40 @@ exports.provisioner = createVerificationHandler('provisioner');
 exports.createVerificationHandler = createVerificationHandler;
 exports.createMongoClient = createMongoClient;
 
-let signupUsers;
-async function getSignupUsers() {
-  signupUsers ??= (async () => {
-    const profile = profiles.writer;
-    verifyBinding(profile, process.env);
-    const secret = await readCurrentSecret(profile.secret);
-    const credentials = JSON.parse(secret.SecretString ?? 'null');
-    if (secret.ARN !== profile.secret || !secret.VersionStages?.includes('AWSCURRENT') ||
-        credentials?.username !== profile.username || credentials.database !== database ||
-        typeof credentials.password !== 'string' || !credentials.password) {
-      throw new Error('Invalid DocumentDB signup writer credential.');
-    }
-    const client = createMongoClient(credentials);
-    try {
-      await client.connect();
-      return client.db(database).collection('users');
-    } catch (error) {
-      await client.close();
+function productionConnection(profile) {
+  let connection;
+  return async () => {
+    connection ??= (async () => {
+      verifyBinding(profile, process.env);
+      const secret = await readCurrentSecret(profile.secret);
+      const credentials = JSON.parse(secret.SecretString ?? 'null');
+      if (secret.ARN !== profile.secret || !secret.VersionStages?.includes('AWSCURRENT') ||
+          credentials?.username !== profile.username || credentials.database !== database ||
+          typeof credentials.password !== 'string' || !credentials.password) {
+        throw new Error('Invalid production DocumentDB membership credential.');
+      }
+      const client = createMongoClient(credentials);
+      try {
+        await client.connect();
+        return { client, db: client.db(database) };
+      } catch (error) {
+        await client.close();
+        throw error;
+      }
+    })().catch(error => {
+      connection = undefined;
       throw error;
-    }
-  })().catch(error => {
-    signupUsers = undefined;
-    throw error;
-  });
-  return signupUsers;
+    });
+    return connection;
+  };
 }
+
+const writerConnection = productionConnection(profiles.writer);
+const provisionerConnection = productionConnection(profiles.provisioner);
 
 exports.signup = async event => {
   const { createPublicSignupDirectory } = require('./publicSignup.cjs');
-  const signup = createPublicSignupDirectory({ getUsers: getSignupUsers });
+  const signup = createPublicSignupDirectory({ getUsers: async () => (await writerConnection()).db.collection('users') });
   try {
     if (event?.action === 'register') return await signup.register(event.input);
     if (event?.action === 'verify') return await signup.verify(event.input);
@@ -195,5 +199,44 @@ exports.signup = async event => {
   } catch {
     console.error('Fiducia360 public signup persistence failed');
     return { status: 503 };
+  }
+};
+
+let accountWriter;
+exports.accountWriter = async event => {
+  try {
+    if (!accountWriter) {
+      const { acceptsProductionIdentity, productionClientMap, productionEnrollment } = require('./productionAccountMembership.cjs');
+      const { pilotMembershipWrites } = require('./pilotMembershipWrites.cjs');
+      const accountClients = productionClientMap(process.env.PRODUCTION_ACCOUNT_CLIENTS);
+      accountWriter = pilotMembershipWrites({
+        accountClients, ...productionEnrollment(process.env, accountClients),
+        acceptsIdentity: acceptsProductionIdentity, canInviteAnalyst: acceptsProductionIdentity,
+        enforceAccountClient: true, loadConnection: writerConnection, connect: async connection => connection,
+      });
+    }
+    return await accountWriter(event);
+  } catch {
+    console.error('Fiducia360 production account membership update failed');
+    return { statusCode: 503, body: { error: 'Account membership update unavailable.' } };
+  }
+};
+
+let accountProvisioner;
+exports.accountProvisioner = async event => {
+  try {
+    if (!accountProvisioner) {
+      const { productionClientMap, productionEnrollment } = require('./productionAccountMembership.cjs');
+      const { pilotAccountProvisioner } = require('./pilotAccountProvisioner.cjs');
+      const accountClients = productionClientMap(process.env.PRODUCTION_ACCOUNT_CLIENTS);
+      accountProvisioner = pilotAccountProvisioner({
+        ...productionEnrollment(process.env, accountClients),
+        loadConnection: provisionerConnection, connect: async connection => connection,
+      });
+    }
+    return await accountProvisioner(event);
+  } catch {
+    console.error('Fiducia360 production account provisioning failed');
+    return { statusCode: 503, body: { error: 'Account provisioning unavailable.' } };
   }
 };

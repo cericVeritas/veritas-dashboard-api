@@ -15,7 +15,7 @@ async function verifySessionLogin(record, password) {
   return valid && record?.active ? record : null;
 }
 
-function principal(record, organizationId, allowedClients, enableAccounts, canSubmitClaims, contractWritesEnabled) {
+function principal(record, organizationId, allowedClients, enableAccounts, canSubmitClaims) {
   if (!record?.active || !OBJECT_ID.test(record.id)) return null;
   const existingMemberships = Array.isArray(record.memberships) ? record.memberships : [];
   const memberships = existingMemberships.filter(membership =>
@@ -38,7 +38,7 @@ function principal(record, organizationId, allowedClients, enableAccounts, canSu
       ...(enableAccounts ? { accounts } : {}),
       organization: membership ? { _id: membership.organizationId, name: membership.organizationName } : null,
       permissions: {
-        manageContracts: contractWritesEnabled && canWrite && featureAccess(roles, FEATURE_ROLES.contractPortal),
+        manageContracts: canWrite && featureAccess(roles, FEATURE_ROLES.contractPortal),
         submitClaims: canWrite && featureAccess(roles, FEATURE_ROLES.auditAndReprice) && canSubmitClaims(membership.clientId),
         ...(enableAccounts ? { manageAccount: canWrite && featureAccess(roles, FEATURE_ROLES.employerGroup) } : {}),
       },
@@ -48,7 +48,7 @@ function principal(record, organizationId, allowedClients, enableAccounts, canSu
 
 function createExpressSessions({ getUser, getSigningKey, allowedClients, session = SESSION,
   enableAccounts = false, claimIntakeEnabled = true, syntheticUploadClients = new Set(), getLoginUser,
-  canOnboard = () => false, contractWritesEnabled = true }) {
+  canOnboard = () => false }) {
   const canSubmitClaims = clientId => claimIntakeEnabled || syntheticUploadClients.has(clientId);
   function view(member) {
     return canOnboard(member.id) ? { ...member.user, permissions: {
@@ -75,7 +75,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     if (!OBJECT_ID.test(claims?.sub) || (claims.org !== null && !OBJECT_ID.test(claims.org)) ||
         typeof claims.email !== 'string') return null;
     const record = await getUser(claims.email, claims.sub);
-    const member = principal(record, claims.org, allowedClients, enableAccounts, canSubmitClaims, contractWritesEnabled);
+    const member = principal(record, claims.org, allowedClients, enableAccounts, canSubmitClaims);
     return member?.id === claims.sub ? { ...member, identifier: claims.email } : null;
   }
 
@@ -109,7 +109,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     if (!record?.active) return res.status(401).json({ error: 'Invalid sign-in.' });
     const selection = org == null || org === '' ? undefined
       : typeof org === 'string' && OBJECT_ID.test(org) ? org.toLowerCase() : null;
-    const member = principal(record, selection, allowedClients, enableAccounts, canSubmitClaims, contractWritesEnabled);
+    const member = principal(record, selection, allowedClients, enableAccounts, canSubmitClaims);
     if (!member) return res.status(401).json({ error: 'Invalid sign-in.' });
     return res.json(await sessionResponse(identifier, member));
   });
@@ -131,7 +131,7 @@ function createExpressSessions({ getUser, getSigningKey, allowedClients, session
     const selected = subject.user.accounts.find(account => account._id === accountId);
     if (!selected) return res.status(403).json({ error: 'This account is unavailable.' });
     const record = await getUser(subject.identifier, subject.id);
-    const member = principal(record, selected._id, allowedClients, enableAccounts, canSubmitClaims, contractWritesEnabled);
+    const member = principal(record, selected._id, allowedClients, enableAccounts, canSubmitClaims);
     if (member?.id !== subject.id) return res.status(403).json({ error: 'This account is unavailable.' });
     return res.json(await sessionResponse(subject.identifier, member));
   });

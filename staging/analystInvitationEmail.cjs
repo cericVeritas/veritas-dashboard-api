@@ -1,11 +1,12 @@
 const SIMULATOR = /^success(?:\+fiducia360-[a-z0-9-]{1,40})?@simulator\.amazonses\.com$/;
 
-function createAnalystInvitationEmail({ from, portalOrigin, send }) {
+function createAnalystInvitationEmail({ from, portalOrigin, send, staging = true }) {
   const portal = new URL(portalOrigin);
   if (portal.protocol !== 'https:' || portal.origin !== portalOrigin) {
-    throw new Error('Invitation mail requires a staging HTTPS origin.');
+    throw new Error('Invitation mail requires an HTTPS origin.');
   }
 
+  const product = staging ? 'Fiducia360 staging' : 'Fiducia360';
   return async ({ email, accountId, accountName, token, expiresAt, role }) => {
     const title = role === 'operator' ? 'administrator' : 'analyst';
     const recipientRole = role === 'operator' ? 'an administrator' : 'an analyst';
@@ -16,9 +17,9 @@ function createAnalystInvitationEmail({ from, portalOrigin, send }) {
       FromEmailAddress: from,
       Destination: { ToAddresses: [email] },
       Content: { Simple: {
-        Subject: { Data: 'Your Fiducia360 staging ' + title + ' invitation', Charset: 'UTF-8' },
+        Subject: { Data: 'Your ' + product + ' ' + title + ' invitation', Charset: 'UTF-8' },
         Body: { Text: { Data: [
-          'You have been invited to join ' + accountName + ' as ' + recipientRole + ' in Fiducia360 staging.',
+          'You have been invited to join ' + accountName + ' as ' + recipientRole + ' in ' + product + '.',
           '',
           'Accept your invitation: ' + signupUrl,
           '',
@@ -30,7 +31,7 @@ function createAnalystInvitationEmail({ from, portalOrigin, send }) {
     return {
       messageId: message.MessageId,
       // The SES simulator does not expose an inbox. Only its controlled test addresses get this link back.
-      ...(SIMULATOR.test(email) ? { simulatorSignupUrl: signupUrl } : {}),
+      ...(staging && SIMULATOR.test(email) ? { simulatorSignupUrl: signupUrl } : {}),
     };
   };
 }
